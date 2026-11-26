@@ -1,0 +1,36 @@
+.focus-setup { max-width: 640px; margin: auto; padding: 64px 24px 32px; text-align: center; }
+.focus-eyebrow { color: #707070; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+.focus-symbol { margin: 24px auto 18px; width: 80px; height: 80px; border-radius: 24px; background: #f0fbdc; color: #347d00; font-size: 58px; line-height: 80px; }
+.focus-setup > p { color: #707070; }
+.focus-durations { border: 0; padding: 0; margin: 36px 0 28px; }
+.focus-durations legend { width: 100%; margin-bottom: 16px; font-weight: 800; }
+.focus-durations > div { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.ui-app .focus-durations button { background: #fff; border: 2px solid #e5e5e5; box-shadow: 0 3px 0 #e5e5e5; padding: 14px 3px; color: #3c3c3c; }
+.focus-durations button span { font-size: 30px; }
+.focus-durations button small { color: #707070; font-size: 12px; margin-top: 0; }
+.ui-app .focus-durations button:hover { background: #f0fbdc; border-color: #8bca54; }
+.focus-guide { padding: 16px 20px; background: #f7f8f5; border-radius: 20px; text-align: left; }
+.focus-guide p { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; font-size: 14px; font-weight: 800; }
+.focus-guide p span { font-weight: 400; color: #666; }
+.focus-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.focus-dot.green { background: #58b614; }
+.focus-dot.yellow { background: #dfab00; }
+.focus-dot.red { background: #dc4343; }
+.focus-footnote { font-size: 13px; line-height: 1.7; }
+.focus-session { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; min-height: 100dvh; padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); transition: background-color .6s ease, color .6s ease; overflow-y: auto; }
+.focus-session.focus-green { background: #79cc80; color: #123d28; }
+.focus-session.focus-yellow { background: #f4d968; color: #493800; }
+.focus-session.focus-red { background: #ed6b64; color: #491913; cursor: pointer; }
+.focus-session-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-weight: 800; }
+.focus-interval { font-weight: 400; opacity: .75; }
+.ui-app .focus-end { border: 1px solid currentColor; background: transparent; color: inherit; padding: 10px 16px; border-radius: 999px; }
+.focus-center { margin: auto; padding: 40px 0; text-align: center; }
+.focus-phase-label { text-transform: uppercase; letter-spacing: .15em; font-size: 12px; font-weight: 800; }
+.focus-clock { font-size: clamp(80px, 22vw, 200px); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -.06em; line-height: 1.2; }
+.ui-app .focus-session h1 { color: inherit; font-size: clamp(24px, 4vw, 36px); margin: 20px 0 12px; }
+.focus-hint { font-size: 16px; margin: 0; }
+.focus-session-footer { width: min(100%, 420px); margin: 0 auto; text-align: center; font-size: 12px; }
+.focus-track { height: 4px; overflow: hidden; border-radius: 99px; background: #00000015; }
+.focus-track span { display: block; height: 100%; background: currentColor; border-radius: inherit; transition: width .2s linear; }
+@media (max-width: 400px) { .focus-durations > div { gap: 6px; } .focus-setup { padding-top: 32px; } .focus-durations button small { font-size: 10px; } }
+@media (prefers-reduced-motion: reduce) { .focus-session, .focus-track span { transition: none; } }

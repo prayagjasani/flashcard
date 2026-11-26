@@ -13,6 +13,7 @@ const loadDialogs = () => {
 };
 const FolderForm = lazy(() => loadDialogs().then(module => ({ default: module.FolderForm })));
 const StudyPicker = lazy(() => loadDialogs().then(module => ({ default: module.StudyPicker })));
+const Focus = lazy(() => import('./focus'));
 const Streaks = lazy(() => import('./streaks'));
 
 function App() {
@@ -30,7 +31,7 @@ function App() {
       const params = url.searchParams;
       const inApp = (url.pathname === '/' && !params.has('mode') && !params.has('deck'))
         || (url.pathname === '/folder' && !params.has('legacy'))
-        || url.pathname === '/streaks';
+        || url.pathname === '/streaks' || url.pathname === '/focus';
       if (!inApp) return;
       event.preventDefault();
       if (url.pathname + url.search !== location.pathname + location.search) history.pushState(null, '', url.pathname + url.search);
@@ -41,7 +42,7 @@ function App() {
     window.addEventListener('popstate', sync);
     return () => { document.removeEventListener('click', onClick); window.removeEventListener('popstate', sync); };
   }, []);
-  useEffect(() => { document.title = path === '/streaks' ? 'Flashcards · Streaks' : folderName ? `Flashcards · ${folderName}` : 'Flashcards · Your library'; }, [folderName, path]);
+  useEffect(() => { document.title = path === '/focus' ? 'Flashcards · Focus' : path === '/streaks' ? 'Flashcards · Streaks' : folderName ? `Flashcards · ${folderName}` : 'Flashcards · Your library'; }, [folderName, path]);
   const [library, setLibrary] = useState(() => {
     try {
       const cached = localStorage.getItem('flashcard_home_cache_v1') || localStorage.getItem('home_data_cache');
@@ -117,6 +118,7 @@ function App() {
     finally { setReordering(false); }
   }
   const studyDecks = scopedNames ? decks.filter(d => scopedNames.has(deckFolder(d))) : decks;
+  if (path === '/focus') return <Suspense fallback={<p className="empty" role="status">Opening focus…</p>}><Focus /></Suspense>;
   if (path === '/streaks') return <><study-navigation key="streaks" page="streaks" /><Suspense fallback={<p className="empty" role="status">Opening your streaks…</p>}><Streaks /></Suspense></>;
   const closeMenu = event => { event.currentTarget.closest('details').open = false; };
   return <><study-navigation key="library" page="library" /><div className="app-shell">
