@@ -363,7 +363,7 @@
             a.remove();
         }
 
-        backBtn.addEventListener('click', () => { history.length > 1 ? history.back() : location.href = '/' });
+        backBtn.addEventListener('click', () => { history.length > 1 ? history.back() : location.href = '/library#decks' });
         homeBtn.addEventListener('click', () => { location.href = '/' });
         if (refreshBtn) {
             refreshBtn.addEventListener('click', () => {

@@ -216,7 +216,7 @@
                     <div class="mt-6 space-y-3">
                         <button id="continueBtn" class="w-full h-11 rounded-xl bg-green-600 text-white font-semibold">Match</button>
                         <button id="reviewBtn" class="w-full h-11 rounded-xl bg-gray-100 text-text-primary-light dark:bg-gray-800 dark:text-text-primary-dark font-semibold" disabled>Review Mistakes</button>
-                        <a id="goDeckBtn" href="/" class="block text-center text-primary mt-2">Go to Deck List</a>
+                        <a id="goDeckBtn" href="/library#decks" class="block text-center text-primary mt-2">Go to Deck List</a>
                     </div>
                 </div>
             </div>
@@ -541,7 +541,7 @@
             reviewBtn.disabled = mistakes.length === 0;
         }
         backBtn.addEventListener('click', () => {
-            history.length > 1 ? history.back() : location.href = '/'
+            history.length > 1 ? history.back() : location.href = '/library#decks'
         });
         homeBtn.addEventListener('click', () => {
             location.href = '/'

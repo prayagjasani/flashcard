@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test, expect } from '@playwright/test';
 
 const cards = [{ en: 'Hello', de: 'Hallo' }, { en: 'Thank you', de: 'Danke' }, { en: 'Goodbye', de: 'Tschüss' }];
@@ -13,6 +14,7 @@ async function mockData(page) {
       return route.abort();
     }
     if (url.pathname.startsWith('/templates/') || url.pathname.startsWith('/static/')) return route.continue();
+    if (url.pathname === '/library') return route.fulfill({ contentType: 'text/html', body: readFileSync('../static/react/index.html', 'utf8') });
     if (url.pathname === '/review') return route.fulfill({ json: { words: [], now: 1, learned: 5, days: [1] } });
     if (url.pathname === '/home-data') return route.fulfill({ json: library });
     if (url.pathname === '/cards') return route.fulfill({ json: cards });
@@ -30,7 +32,8 @@ async function mockData(page) {
 }
 
 const screens = [
-  ['library', '/static/react/index.html', 'library'],
+  ['review', '/static/react/index.html', 'learn'],
+  ['library', '/library', 'library'],
   ['flashcards', '/templates/index.html?mode=flash&deck=Greetings', 'library'],
   ['folder', '/templates/folder.html?name=A1', 'library'],
   ['learn', '/templates/hi.html?deck=Greetings', 'library'],
@@ -61,8 +64,8 @@ for (const width of [390, 1280]) {
         const actionBounds = await page.locator('#actionBar').boundingBox();
         expect(actionBounds.y + actionBounds.height).toBeLessThanOrEqual(navBounds.y);
       }
-      await expect(navigation.locator('a.ui-nav-link')).toHaveText(['Learn', 'PDF', 'Video', 'Stories']);
-      await expect(navigation.locator('[aria-current="page"]')).toHaveAttribute('href', active === 'library' ? '/' : `/${active}`);
+      await expect(navigation.locator('a.ui-nav-link')).toHaveText(['Learn', 'Library', 'PDF', 'Video', 'Stories']);
+      await expect(navigation.locator('[aria-current="page"]')).toHaveAttribute('href', active === 'learn' ? '/' : `/${active}`);
       await expect(page.locator('.loading-overlay.is-active')).toHaveCount(0);
       if (name !== 'flashcards') await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
       await page.evaluate(() => document.fonts.ready);

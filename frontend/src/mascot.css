@@ -1,0 +1,37 @@
+.mascot { display:block; width:auto; height:clamp(190px,33svh,320px); max-width:100%; margin:0 auto 8px; overflow:visible; }
+.mascot :is(path,circle) { stroke:#17201a; stroke-width:4.5; stroke-linejoin:round; stroke-linecap:round; }
+.mascot > circle { stroke:none; }
+.mascot .m-star { fill:#ffc800; stroke-width:3; }
+.mascot .m-thin { stroke-width:3; }
+.mascot .m-speed path { stroke-width:4; }
+.mascot text { font-family:var(--ui-font); font-weight:900; text-anchor:middle; }
+.m-letter text { font-size:38px; stroke:#17201a; stroke-width:6px; paint-order:stroke; stroke-linejoin:round; }
+.m-bubble text { font-size:26px; fill:#17201a; }
+.m-later { opacity:0; }
+@media (prefers-reduced-motion:no-preference) {
+  .m-fly { animation:m-fly 3.2s ease-in-out infinite; }
+  .m-left { transform-origin:160px 220px; animation:m-flap-left .8s ease-in-out infinite alternate; }
+  .m-right { transform-origin:160px 220px; animation:m-flap-right .8s ease-in-out infinite alternate; }
+  .m-body { transform-origin:160px 205px; animation:m-sway 3.2s ease-in-out infinite; }
+  .m-wave { transform-origin:203px 154px; animation:m-wave 2.4s ease-in-out infinite; }
+  .m-eyes { transform-origin:160px 115px; animation:m-blink 4.2s infinite; }
+  .m-look { animation:m-look 6s ease-in-out infinite; }
+  .m-star { transform-box:fill-box; transform-origin:center; animation:m-twinkle 2.4s ease-in-out infinite; }
+  .m-letter { animation:m-drift 4s ease-in-out infinite; }
+  .m-speed path { stroke-dasharray:14 12; animation:m-rush .7s linear infinite; }
+  .m-bubble { transform-origin:104px 76px; animation:m-pop 6s ease-in-out infinite; }
+  .m-say { animation:m-say 6s infinite; }
+  .m-later { animation-delay:-3s; }
+}
+@keyframes m-fly { 0%,100% { transform:translateY(5px); } 50% { transform:translateY(-9px); } }
+@keyframes m-flap-left { from { transform:rotate(-7deg); } to { transform:rotate(9deg); } }
+@keyframes m-flap-right { from { transform:rotate(7deg); } to { transform:rotate(-9deg); } }
+@keyframes m-sway { 0%,100% { transform:rotate(-3deg); } 50% { transform:rotate(3deg); } }
+@keyframes m-wave { 0%,55%,100% { transform:rotate(0); } 10%,30% { transform:rotate(-16deg); } 20%,40% { transform:rotate(14deg); } }
+@keyframes m-blink { 0%,94%,100% { transform:scaleY(1); } 97% { transform:scaleY(.08); } }
+@keyframes m-look { 0%,30%,100% { transform:translate(0,0); } 38%,60% { transform:translate(-6px,2px); } 68%,90% { transform:translate(3px,-2px); } }
+@keyframes m-twinkle { 0%,100% { transform:scale(1) rotate(0); } 50% { transform:scale(.55) rotate(35deg); } }
+@keyframes m-drift { 0%,100% { transform:translateY(0) rotate(0); } 50% { transform:translateY(-8px); } }
+@keyframes m-rush { to { stroke-dashoffset:26; } }
+@keyframes m-pop { 0%,46%,54%,96%,100% { transform:scale(1); } 50%,98% { transform:scale(.9); } }
+@keyframes m-say { 0%,49% { opacity:1; } 50%,100% { opacity:0; } }

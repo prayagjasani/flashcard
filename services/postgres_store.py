@@ -127,10 +127,14 @@ def deck_change(action, payload):
                 did = conn.execute(decks.insert().values(name=name, position=position, last_modified=now).returning(decks.c.id)).scalar_one()
             else:
                 did = find(conn, decks, name)['id']
+                from routers.reviews import carry_progress, deck_pairs
+                before = deck_pairs(conn, did)
                 conn.execute(update(decks).where(decks.c.id == did).values(last_modified=now))
                 conn.execute(delete(cards).where(cards.c.deck_id == did))
             if rows:
                 conn.execute(cards.insert(), [dict(deck_id=did, position=i, **row) for i, row in enumerate(rows)])
+            if action == 'update':
+                carry_progress(conn, before, deck_pairs(conn, did))
         else:
             item = find(conn, decks, name)
             if action == 'delete':

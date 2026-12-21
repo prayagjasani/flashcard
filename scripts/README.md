@@ -4,6 +4,13 @@ The app uses PostgreSQL for cards, decks and review history. Configure DATABASE_
 in the server environment. NEON_DATABASE_URL and NEON_URL take precedence if set.
 Keep the existing R2 settings for audio and story JSON.
 
+Run `python -m scripts.import_examples` after importing vocabulary or before
+upgrading an existing SQL installation. This creates fc_examples and copies
+matching bilingual examples from R2 without replacing saved rows. Generating
+missing lines uses GEMINI_API_KEY and saves the result in SQL. The review screen
+does this in advance, up to 20 lines per request, when any of the next 10 cards
+has no line. A card also has a Create line button if that fails.
+
 ## Importing into a fresh database
 
 Pause edits in the old app during the import and switch all instances together.
@@ -25,15 +32,23 @@ The app has no flashcard folder management routes.
 
 ## Reviews
 
-Each browser stores a random learner ID in local storage. Clearing site data or
-changing browsers starts a separate history. The ID is not a sign-in system.
-Progress is shared across exact German and English pairs within that profile.
+All devices use the same personal review schedule. The server ignores old
+browser IDs. Until the first shared review of an exact German and English
+pair, the highest existing stage wins, with ties going to the later due date.
+The original records stay in PostgreSQL. Reopening the app or returning to
+its tab refreshes progress. Anyone who can reach the app can change this
+shared progress. There is no sign-in.
 The daily review screen prioritizes overdue cards and then shows unseen pairs.
 Deck-specific practice is independent of scheduled reviews.
 
 Tap to reveal the answer. Swipe right for correct. Swipe left
 after revealing a missed word to reset its streak and retry in ten minutes.
-The base intervals are 1, 3, 7, 14, 30, 60, 120 and 180 days. Up to 3 seconds
+The base intervals are 1, 3, 7, 14, 30, 60, 120 and 180 days. Up to 6 seconds
 uses the full interval, up to 10 seconds uses half, and up to 30 seconds uses
-a quarter. Longer recalls retry in an hour without advancing and move learned
-words back to learning. Five advances mark a word learned.
+a quarter. Longer recalls also use a quarter of the current step but do not
+advance; new words retry in an hour. Progress only drops after a miss.
+Five advances mark a word learned.
+
+Reviews include words and phrases of up to five words. Full sentences and
+grammar exercises are skipped, and the library shows how many. Correcting a
+card keeps its progress; replacing it with a different word starts a new one.

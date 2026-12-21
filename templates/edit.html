@@ -251,7 +251,7 @@
         if (globalLoader) globalLoader.classList.remove('is-active');
     }
     backBtn.addEventListener('click', () => {
-        location.href = '/';
+        location.href = '/library#decks';
     });
     if (manageToggle && manageCard) {
         manageToggle.addEventListener('click', () => {
@@ -506,7 +506,7 @@
             if (!resp.ok || !out.ok) throw new Error(out.detail || 'Failed to delete deck');
             deleteDeckBtn.textContent = 'Deleted';
             setTimeout(() => {
-                location.href = '/'
+                location.href = '/library#decks'
             }, 600)
         } catch (e) {
             alert(String(e.message || e));

@@ -1,17 +1,56 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { request } from './library';
+import { isSame, readSession, saveSession } from './session';
 
-export default function SwipeCard({ card, due, learned, paused, busy, onSave, onFlip, speak, audioError }) {
+function Steps({ stage, learned }) {
+  return <div className="steps" aria-label={Math.min(stage, learned) + ' of ' + learned + ' reviews'}>
+    {Array.from({ length: learned }, (_, i) => <i key={i} className={i < stage ? 'done' : ''}/>)}
+  </div>;
+}
+
+// Mirrors the front of the card so nothing changes when it becomes the active one.
+function NextCard({ card, due, learned }) {
+  return <div className="next-card" aria-hidden="true" inert>
+    {card ? <>
+      <div className="meta"><span>{card.due ? 'Review' : 'New word'}</span><span>{due + ' due'}</span></div>
+      <div className="question">
+        <h2><span className="spoken" lang="de">{card.de}</span></h2>
+        <div className="example">{card.line_de ? <span><span className="spoken" lang="de">{card.line_de}</span></span> :
+          <span className="create-line">Create line</span>}</div>
+      </div>
+      <Steps stage={card.stage} learned={learned}/>
+    </> : <p className="last">That was the last card!</p>}
+  </div>;
+}
+
+export default function SwipeCard({ card, next, nextDue, due, learned, busy, onSave, speak, audioError, creating }) {
   const panel = useRef(null);
-  const clock = useRef({ total: 0, start: null });
+  // After a refresh, continue with the time already used and the flipped side.
+  const [saved] = useState(() => { const old = readSession(); return isSame(old, card) ? old : {}; });
+  const clock = useRef({ total: saved.total || 0, start: null });
   const drag = useRef(null);
   const locked = useRef(false);
-  const [elapsed, setElapsed] = useState(null);
+  const [elapsed, setElapsed] = useState(saved.elapsed ?? null);
   const [offset, setOffset] = useState(0);
   const [leaving, setLeaving] = useState(0);
   const flipped = elapsed !== null;
+  const [created, setCreated] = useState(null);
+  const example = created || card;
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  async function createLine() {
+    setLoading(true);
+    setFailed(false);
+    try {
+      const saved = await request('/review/' + card.id + '/example', { method: 'POST' });
+      setCreated(saved);
+    } catch { setFailed(true); }
+    finally { setLoading(false); }
+  }
 
   useLayoutEffect(() => {
-    if (paused || flipped) return;
+    if (flipped || loading) return;
     const timer = clock.current;
     function stop() {
       if (timer.start !== null) timer.total += performance.now() - timer.start;
@@ -23,24 +62,28 @@ export default function SwipeCard({ card, due, learned, paused, busy, onSave, on
       if (document.hidden || center < 0 || center > window.innerHeight) stop();
       else if (timer.start === null) timer.start = performance.now();
     }
+    function keep() { stop(); saveSession(card, { total: timer.total }); }
     sync();
+    window.addEventListener('pagehide', keep);
     document.addEventListener('visibilitychange', sync);
     window.addEventListener('scroll', sync, { passive: true });
     window.addEventListener('resize', sync);
     return () => {
       stop();
+      window.removeEventListener('pagehide', keep);
       document.removeEventListener('visibilitychange', sync);
       window.removeEventListener('scroll', sync);
       window.removeEventListener('resize', sync);
     };
-  }, [paused, flipped]);
+  }, [flipped, loading]);
 
   function advance(direction = 0) {
-    if (paused || busy || locked.current) return;
+    if (busy || locked.current) return;
     if (!flipped) {
       const { total, start } = clock.current;
-      setElapsed(Math.round(total + (start === null ? 0 : performance.now() - start)));
-      onFlip();
+      const time = Math.round(total + (start === null ? 0 : performance.now() - start));
+      setElapsed(time);
+      saveSession(card, { elapsed: time });
       return;
     }
     if (!direction) return;
@@ -70,41 +113,55 @@ export default function SwipeCard({ card, due, learned, paused, busy, onSave, on
   function move(e) {
     if (drag.current?.id === e.pointerId) setOffset(e.clientX - drag.current.x);
   }
-  function release(e) {
+  function release(e, text) {
     if (drag.current?.id !== e.pointerId) return;
     const distance = e.clientX - drag.current.x;
     drag.current = null;
     setOffset(0);
     if (Math.abs(distance) >= 55) advance(Math.sign(distance));
-    else if (Math.abs(distance) < 9) advance();
+    else if (Math.abs(distance) < 9) text ? speak(text) : advance();
+  }
+  const cancel = () => { drag.current = null; setOffset(0); };
+  // Tapping German text plays it; swiping across it still moves the card.
+  function spoken(text) {
+    return <button className="spoken" lang="de" aria-label={'Listen: ' + text}
+      onPointerDown={down} onPointerMove={move} onPointerUp={e => release(e, text)} onPointerCancel={cancel}
+      onClick={e => { if (!e.detail) speak(text); }}>{text}</button>;
   }
   const shift = leaving ? leaving * (window.innerWidth + 300) : offset;
   return <section className="swipe-area">
     <div className="pile" ref={panel}>
+      <NextCard card={next} due={nextDue} learned={learned}/>
       <article className={'prompt' + (flipped ? ' revealed' : '') + (offset ? ' moving' : '')}
         style={{ transform: 'translateX(' + shift + 'px) rotate(' + shift / 22 + 'deg)' }}>
         <div className="meta"><span>{card.due ? 'Review' : 'New word'}</span>
           <span>{flipped ? (elapsed / 1000).toFixed(1) + ' s' : due + ' due'}</span></div>
         <div className="question" aria-live="polite">
-          <button className="listen" aria-label="Listen in German" onClick={speak}>
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8M19 5q7 7 0 14"/></svg>
-          </button>
           {audioError && <small role="alert">Audio unavailable. Try again.</small>}
-          <h2 lang="de">{card.de}</h2>
+          <h2>{spoken(card.de)}</h2>
           {flipped && <p>{card.en}</p>}
+          <div className="example">
+            {example.line_de ? <>
+              <span>{spoken(example.line_de)}</span>
+              {flipped && <small lang="en">{example.line_en}</small>}
+            </> : <>
+              <button className="create-line" onClick={createLine} disabled={loading || creating}>
+                {loading || creating ? 'Creating line…' : 'Create line'}
+              </button>
+              {failed && <small role="alert">Line unavailable. Try again later.</small>}
+            </>}
+          </div>
         </div>
-        <div className="steps" aria-label={Math.min(card.stage, learned) + ' of ' + learned + ' reviews'}>
-          {Array.from({ length: learned }, (_,i) => <i key={i} className={i < card.stage ? 'done' : ''}/>)}
-        </div>
+        <Steps stage={card.stage} learned={learned}/>
         <button className="card-surface" aria-label={flipped ? 'Swipe left for missed or right for correct' : 'Flip card'} disabled={busy}
           onPointerDown={down} onPointerMove={move} onPointerUp={release}
-          onPointerCancel={() => { drag.current = null; setOffset(0); }}
+          onPointerCancel={cancel}
           onClick={e => { if (!e.detail) advance(); }}
           onKeyDown={e => { if (['ArrowLeft', 'ArrowRight'].includes(e.key) && !e.repeat) { e.preventDefault(); advance(e.key === 'ArrowLeft' ? -1 : 1); } }}/>
         {flipped && Math.abs(offset) > 40 && <strong className={'stamp ' + (offset < 0 ? 'miss' : '')}>{offset < 0 ? '✕' : '✓'}</strong>}
       </article>
     </div>
     <div className="gesture" aria-live="polite">{busy ? 'Saving review…' : flipped ?
-      <><span>✕ Swipe left · Missed</span><span>Correct · Swipe right ✓</span></> : 'Tap to flip'}</div>
+      <><span>✕ Swipe left · Missed</span><span>Correct · Swipe right ✓</span></> : 'Tap the card to flip, tap the German to listen'}</div>
   </section>;
 }

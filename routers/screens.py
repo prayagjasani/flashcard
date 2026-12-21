@@ -66,8 +66,9 @@ def story_screen():
 def folder_screen():
     return read_root()
 
+@router.get("/library")
 @router.get("/streaks")
-def streaks_screen():
+def react_screen():
     if REACT_INDEX.is_file():
         return FileResponse(REACT_INDEX, headers={'Cache-Control': 'no-cache'})
     return FileResponse('templates/index.html')

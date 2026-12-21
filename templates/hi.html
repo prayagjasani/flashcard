@@ -428,7 +428,7 @@
 
         addEventListenerWithCleanup(backBtn, 'click', () => {
             if (from) location.href = `/folder?name=${encodeURIComponent(from)}`;
-            else location.href = '/';
+            else location.href = '/library#decks';
         });
 
         addEventListenerWithCleanup(homeBtn, 'click', () => {

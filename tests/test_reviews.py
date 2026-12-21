@@ -23,17 +23,17 @@ class ReviewTests(unittest.TestCase):
         app = FastAPI()
         app.include_router(reviews.router)
         app.include_router(decks.router)
-        self.client = TestClient(app, headers={'X-Learner': str(uuid4())})
+        self.client = TestClient(app)
         for name in ['One', 'Two']:
             response = self.client.post('/deck/create', json={'name': name, 'data': '"Hi, hello",Hallo'})
             self.assertEqual(response.status_code, 200)
 
-    def test_only_headwords_can_be_reviewed(self):
-        data = ('should I wait?,Soll ich warten?\ncome here,Komm her\n'
+    def test_sentences_and_exercises_are_not_reviewed(self):
+        data = ('should I wait?,Soll ich warten?\ngood morning,guten Morgen\n'
                 'the table,der Tisch\nto hurry,sich beeilen\nwait,auf/A')
         self.client.post('/deck/create', json={'name': 'Mixed', 'data': data})
         words = self.client.get('/review').json()['words']
-        self.assertEqual({w['de'] for w in words}, {'Hallo', 'der Tisch', 'sich beeilen'})
+        self.assertEqual({w['de'] for w in words}, {'Hallo', 'guten Morgen', 'der Tisch', 'sich beeilen'})
         with db.transaction() as conn:
             sentence = conn.scalar(db.select(db.cards.c.id).where(db.cards.c.de == 'Soll ich warten?'))
         self.assertIsNotNone(sentence)
@@ -51,11 +51,50 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(next(w['stage'] for w in refreshed if w['id'] == word['id']), 1)
 
     def test_timing_intervals(self):
-        for ms, delay in [(3000,86400),(3001,43200),(10000,43200),(10001,21600),(30000,21600)]:
+        for ms, delay in [(6000,86400),(6001,43200),(10000,43200),(10001,21600),(30000,21600)]:
             self.assertEqual(reviews.schedule(0, ms, False), (1, delay))
-        self.assertEqual(reviews.schedule(5, 30001, False), (4, 3600))
+        self.assertEqual(reviews.schedule(0, 30001, False), (0, 3600))
+        for stage, days in enumerate(reviews.DAYS, 1):
+            self.assertEqual(reviews.schedule(stage, 30001, False), (stage, days * 21600))
         self.assertEqual(reviews.schedule(4, 100, True), (0, 600))
         self.assertEqual(self.client.post('/review', json=dict(id=1,due=0,missed=False,elapsed_ms=-1)).status_code,422)
+
+    def test_examples_are_cached_and_never_graded(self):
+        word, = self.client.get('/review').json()['words']
+        path = f"/review/{word['id']}/example"
+        line = dict(de='Hallo', en='Hi, hello', line_de='Hallo, wie geht es dir?', line_en='Hi, how are you?')
+        with patch('services.ai.generate_lines', return_value=[line]) as generate:
+            self.assertEqual(self.client.post(path).json(), line)
+            self.assertEqual(self.client.post(path).json(), line)
+            generate.assert_called_once()
+        updated, = self.client.get('/review').json()['words']
+        self.assertEqual(updated, {**word, **line})
+
+    def test_lines_are_created_together_and_only_once(self):
+        self.client.post('/deck/create', json={'name': 'Batch', 'data': 'the table,der Tisch\nthe dog,der Hund\nwait,auf/A'})
+        with db.transaction() as conn:
+            ids = list(conn.scalars(db.select(db.cards.c.id)))
+        def generate(pairs):
+            return [dict(p, line_de=p['de'] + '!', line_en=p['en'] + '!') for p in pairs if p['de'] != 'der Hund'] + [
+                None, dict(de='fremd', en='foreign', line_de='x', line_en='y')]
+        with patch('services.ai.generate_lines', side_effect=generate) as ai:
+            lines = self.client.post('/review/examples', json={'ids': ids}).json()['lines']
+            self.assertEqual({line['line_de'] for line in lines}, {'Hallo!', 'der Tisch!'})
+            ai.assert_called_once()
+            self.assertEqual([p['de'] for p in ai.call_args.args[0]], ['Hallo', 'der Tisch', 'der Hund'])
+            # Only the line that failed is requested again.
+            self.client.post('/review/examples', json={'ids': ids})
+            self.assertEqual([p['de'] for p in ai.call_args.args[0]], ['der Hund'])
+        saved = {w['de']: w['line_de'] for w in self.client.get('/review').json()['words']}
+        self.assertEqual(saved, {'Hallo': 'Hallo!', 'der Tisch': 'der Tisch!', 'der Hund': None})
+        self.assertEqual(self.client.post('/review/examples', json={'ids': list(range(21))}).status_code, 422)
+
+    def test_import_only_matches_the_correct_translation(self):
+        from scripts.import_examples import import_examples
+        line = dict(de='Hallo', en='Hi, hello', line_de='Hallo zusammen!', line_en='Hello everyone!')
+        self.assertEqual(import_examples([[dict(line, en='wrong')]]), 0)
+        self.assertEqual(import_examples([[line]]), 1)
+        self.assertEqual(import_examples([[line]]), 0)
 
     def test_schedule(self):
         words = self.client.get('/review').json()['words']
@@ -73,12 +112,65 @@ class ReviewTests(unittest.TestCase):
                 self.assertEqual(self.client.post('/review', json=rating).status_code, 409)
         self.assertEqual(self.client.get('/review').json()['words'][0]['stage'], reviews.LEARNED)
         other = self.client.get('/review', headers={'X-Learner': str(uuid4())})
-        self.assertEqual(other.json()['words'][0]['stage'], 0)
+        self.assertEqual(other.json()['words'][0]['stage'], reviews.LEARNED)
         with patch.object(reviews, 'time', return_value=now):
             rating.pop('elapsed_ms')
             rating['missed'] = True
             result = self.client.post('/review', json=rating).json()
             self.assertEqual((result['stage'],result['due']), (0, now + 600))
+
+    def test_shared_devices_preserve_legacy_progress(self):
+        with db.transaction(write=True) as conn:
+            for stage, due in [(1, 900), (3, 300), (3, 500)]:
+                conn.execute(reviews.reviews.insert().values(
+                    learner=str(uuid4()), de='Hallo', en='Hi, hello', stage=stage, due=due))
+        phone = TestClient(self.client.app, headers={'X-Learner': str(uuid4())})
+        word, = phone.get('/review').json()['words']
+        self.assertEqual((word['stage'], word['due']), (3, 500))
+        payload = dict(id=word['id'], due=500, missed=True)
+        with patch.object(reviews, 'time', return_value=1000):
+            self.assertEqual(phone.post('/review', json=payload).status_code, 200)
+            self.assertEqual(self.client.post('/review', json=payload).status_code, 409)
+        saved, = self.client.get('/review').json()['words']
+        self.assertEqual((saved['stage'], saved['due']), (0, 1600))
+        with db.transaction() as conn:
+            self.assertEqual(len(conn.execute(db.select(reviews.reviews)).all()), 4)
+
+    def test_phrases_are_reviewable(self):
+        for text in ['das Café', 'guten Morgen', 'auf Wiedersehen', 'zu Hause', 'Rad fahren',
+                     'der Arzt / die Ärztin', 'das Haus, Häuser', 'die Frau, -en', 'sich freuen auf',
+                     'Tschüss!', "Wie geht's?", 'es gibt', 'die E-Mail', '(sich) beeilen']:
+            self.assertTrue(reviews.reviewable(text), text)
+        for text in ['Soll ich warten?', 'Ich gehe nach Hause', 'Das ist gut.', 'auf/A', 'warten auf / Akk',
+                     'warten ___ den Bus', 'am Wochenende mit den Freunden kochen', '123', '']:
+            self.assertFalse(reviews.reviewable(text), text)
+
+    def test_corrections_keep_progress(self):
+        def update(content):
+            self.assertEqual(self.client.post('/deck/update', json={'name': 'Fix', 'content': content}).status_code, 200)
+            return {(w['de'], w['en']): (w['stage'], w['due']) for w in self.client.get('/review').json()['words']}
+        self.client.post('/deck/create', json={'name': 'Fix', 'data': 'the hous,das Haus\nthe dog,der Hnud\nthe tre,der Bam\nto go,gehen'})
+        with patch.object(reviews, 'time', return_value=1000):
+            for w in self.client.get('/review').json()['words']:
+                self.client.post('/review', json=dict(id=w['id'], due=0, missed=False, elapsed_ms=2000))
+        done = (1, 87400)
+        # English typo, German typo, both sides, and a different word altogether.
+        words = update('the house,das Haus\nthe dog,der Hund\nthe tree,der Baum\nto go,laufen')
+        self.assertEqual([words[k] for k in [('das Haus', 'the house'), ('der Hund', 'the dog'), ('der Baum', 'the tree')]], [done] * 3)
+        self.assertEqual(words[('laufen', 'to go')], (0, 0))
+        # Removing a row and correcting another in one save.
+        words = update('the big house,das Haus\nthe tree,der Baum')
+        self.assertEqual(words[('das Haus', 'the big house')], done)
+        self.assertEqual(words[('der Baum', 'the tree')], done)
+
+    def test_correction_never_overwrites_existing_progress(self):
+        self.client.post('/deck/create', json={'name': 'Other', 'data': 'bye,Tschüs'})
+        with db.transaction(write=True) as conn:
+            for de, stage in [('Tschüs', 1), ('Tschüss', 4)]:
+                conn.execute(reviews.reviews.insert().values(learner='personal', de=de, en='bye', stage=stage, due=500))
+        self.client.post('/deck/update', json={'name': 'Other', 'content': 'bye,Tschüss'})
+        words = self.client.get('/review').json()['words']
+        self.assertEqual(next(w['stage'] for w in words if w['de'] == 'Tschüss'), 4)
 
     def test_sql_edit(self):
         self.client.post('/deck/update', json={'name':'One','content':'Bye,Tschuss'})
