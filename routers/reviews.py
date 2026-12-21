@@ -1,11 +1,12 @@
 """One personal spaced repetition schedule across all devices."""
+import json
 import re
 from difflib import SequenceMatcher
 from time import time
 
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import BigInteger, Column, Integer, Table, Text, and_, case, func, select
+from sqlalchemy import BigInteger, Column, Integer, Table, Text, and_, case, func, inspect, select
 
 from services import postgres_store as db
 
@@ -24,6 +25,12 @@ reviews = Table('fc_reviews', db.metadata,
     Column('en', Text, primary_key=True),
     Column('stage', Integer, nullable=False),
     Column('due', BigInteger, nullable=False))
+
+# Matching words of a German line and its translation, shown in the same color.
+line_pairs = Table('fc_line_pairs', db.metadata,
+    Column('line_de', Text, primary_key=True),
+    Column('line_en', Text, primary_key=True),
+    Column('pairs', Text, nullable=False))
 
 
 class Rating(BaseModel):
@@ -203,6 +210,58 @@ class Upcoming(BaseModel):
 def prepare_examples(payload: Upcoming):
     return dict(lines=[dict(id=card_id, line_de=line['line_de'], line_en=line['line_en'])
                        for card_id, line in create_lines(payload.ids).items()])
+
+
+def valid_pairs(found, line):
+    """Keep only matches whose words really stand in the line."""
+    def parts(value, text):
+        value = [value] if isinstance(value, str) else value
+        if not isinstance(value, list) or not value:
+            return None
+        value = [part.strip() for part in value if isinstance(part, str) and part.strip()]
+        inside = all(re.search(r'(?<!\w)' + re.escape(part) + r'(?!\w)', text, re.IGNORECASE) for part in value)
+        return value if value and inside else None
+
+    pairs = []
+    for item in found if isinstance(found, list) else []:
+        if isinstance(item, dict):
+            de, en = parts(item.get('de'), line['line_de']), parts(item.get('en'), line['line_en'])
+            if de and en:
+                pairs.append(dict(de=de, en=en))
+    return pairs
+
+
+@router.post('/review/colors')
+def prepare_colors(payload: Upcoming):
+    from services.ai import match_translations
+    c, x, p = review_cards().c, examples.c, line_pairs.c
+
+    def saved(conn, lines):
+        if not inspect(conn).has_table(line_pairs.name):
+            return {}
+        rows = conn.execute(select(line_pairs).where(p.line_de.in_([de for de, _ in lines])))
+        return {(row.line_de, row.line_en): json.loads(row.pairs) for row in rows}
+
+    with db.transaction() as conn:
+        cards = {row.id: (row.line_de, row.line_en) for row in conn.execute(
+            select(c.id, x.line_de, x.line_en).select_from(c.id.table.join(
+                examples, and_(x.de == c.de, x.en == c.en))).where(c.id.in_(payload.ids)))}
+        done = saved(conn, set(cards.values()))
+    missing = [line for line in dict.fromkeys(cards.values()) if line not in done]
+    if missing:
+        lines = [dict(line_de=de, line_en=en) for de, en in missing]
+        found = match_translations(lines)
+        created = {line: valid_pairs(found[str(i)], lines[i]) for i, line in enumerate(missing) if str(i) in found}
+        if created:
+            with db.transaction(write=True) as conn:
+                line_pairs.create(conn, checkfirst=True)
+                done.update(saved(conn, set(cards.values())))
+                rows = [dict(line_de=line[0], line_en=line[1], pairs=json.dumps(pairs, ensure_ascii=False))
+                        for line, pairs in created.items() if line not in done]
+                if rows:
+                    conn.execute(line_pairs.insert(), rows)
+            done = {**created, **done}
+    return dict(colors=[dict(id=card_id, pairs=done[line]) for card_id, line in cards.items() if line in done])
 
 
 @router.post('/review/{card_id}/example')

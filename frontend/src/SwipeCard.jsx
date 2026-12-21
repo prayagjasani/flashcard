@@ -1,4 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { colored } from './colors';
 import { request } from './library';
 import { isSame, readSession, saveSession } from './session';
 
@@ -38,6 +39,7 @@ export default function SwipeCard({ card, next, nextDue, due, learned, busy, onS
   const flipped = elapsed !== null;
   const [created, setCreated] = useState(null);
   const example = created || card;
+  const pairs = created ? null : card.pairs;
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
 
@@ -125,10 +127,10 @@ export default function SwipeCard({ card, next, nextDue, due, learned, busy, onS
   }
   const cancel = () => { drag.current = null; setOffset(0); };
   // Tapping German text plays it; swiping across it still moves the card.
-  function spoken(text) {
+  function spoken(text, content = text) {
     return <button className="spoken" lang="de" aria-label={'Listen: ' + text}
       onPointerDown={down} onPointerMove={move} onPointerUp={e => release(e, text)} onPointerCancel={cancel}
-      onClick={e => { if (!e.detail) speak(text); }}>{text}</button>;
+      onClick={e => { if (!e.detail) speak(text); }}>{content}</button>;
   }
   const shift = leaving ? leaving * (window.innerWidth + 300) : offset;
   return <section className="swipe-area">
@@ -144,8 +146,8 @@ export default function SwipeCard({ card, next, nextDue, due, learned, busy, onS
           {flipped && <p>{card.en}</p>}
           <div className={'example' + (example.line_de?.length > 160 ? ' long' : '')}>
             {example.line_de ? <>
-              <span>{spoken(example.line_de)}</span>
-              {flipped && <small lang="en">{example.line_en}</small>}
+              <span>{spoken(example.line_de, flipped ? colored(example.line_de, pairs, 'de') : undefined)}</span>
+              {flipped && <small lang="en">{colored(example.line_en, pairs, 'en')}</small>}
             </> : <>
               <button className="create-line" onClick={createLine} disabled={loading || creating}>
                 {loading || creating ? 'Creating line…' : 'Create line'}

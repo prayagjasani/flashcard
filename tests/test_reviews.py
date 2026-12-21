@@ -89,6 +89,29 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(saved, {'Hallo': 'Hallo!', 'der Tisch': 'der Tisch!', 'der Hund': None})
         self.assertEqual(self.client.post('/review/examples', json={'ids': list(range(21))}).status_code, 422)
 
+    def test_colors_match_real_words_and_are_saved(self):
+        from sqlalchemy import inspect
+        self.client.post('/deck/create', json={'name': 'Colors', 'data': 'to start,anfangen'})
+        with db.transaction(write=True) as conn:
+            reviews.line_pairs.drop(conn)
+            for de, en, a, b in [('Hallo', 'Hi, hello', 'Hallo, Anna!', 'Hello, Anna!'),
+                                 ('anfangen', 'to start', 'Der Kurs fängt heute an.', 'The course starts today.')]:
+                conn.execute(reviews.examples.insert().values(de=de, en=en, line_de=a, line_en=b))
+        ids = [w['id'] for w in self.client.get('/review').json()['words']]
+        found = {'0': [{'de': 'Hallo', 'en': 'Hello'}, {'de': ['Bob'], 'en': ['Bob']}, None], '1': [
+            {'de': ['Kurs'], 'en': ['course']}, {'de': ['fängt', 'an'], 'en': ['starts']}, {'de': ['heut'], 'en': ['today']}]}
+        with patch('services.ai.match_translations', return_value={}) as ai:
+            self.assertEqual(self.client.post('/review/colors', json={'ids': ids}).json(), {'colors': []})
+            ai.return_value = found
+            expected = {'colors': [
+                {'id': ids[0], 'pairs': [{'de': ['Hallo'], 'en': ['Hello']}]},
+                {'id': ids[1], 'pairs': [{'de': ['Kurs'], 'en': ['course']}, {'de': ['fängt', 'an'], 'en': ['starts']}]}]}
+            self.assertEqual(self.client.post('/review/colors', json={'ids': ids}).json(), expected)
+            self.assertEqual(self.client.post('/review/colors', json={'ids': ids}).json(), expected)
+            self.assertEqual(ai.call_count, 2)
+        with db.transaction() as conn:
+            self.assertTrue(inspect(conn).has_table('fc_line_pairs'))
+
     def test_import_only_matches_the_correct_translation(self):
         from scripts.import_examples import import_examples
         line = dict(de='Hallo', en='Hi, hello', line_de='Hallo zusammen!', line_en='Hello everyone!')

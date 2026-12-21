@@ -296,6 +296,38 @@ test('the welcome cartoon moves, and rests when motion is reduced', async ({page
   await expect.poll(running).toBe(0);
 });
 
+test('matching words share a color after the flip', async ({page}, info) => {
+  await page.setViewportSize({ width: 390, height: 850 });
+  const words = [
+    { id: 1, de: 'anfangen', en: 'to start', stage: 2, due: 4000, line_de: 'Der Deutschkurs fängt morgen um neun Uhr an.', line_en: 'The German course starts tomorrow at nine o’clock.' },
+    { id: 2, de: 'der Baum', en: 'the tree', stage: 0, due: 0, line_de: 'Der Baum ist groß.', line_en: 'The tree is tall.' }];
+  const asked = [];
+  await page.route('**/review', route => route.fulfill({ json: { words, learned: 5, now: 5000 } }));
+  await page.route('**/review/colors', route => {
+    asked.push(route.request().postDataJSON().ids);
+    return route.fulfill({ json: { colors: [{ id: 1, pairs: [
+      { de: ['Deutschkurs'], en: ['German course'] }, { de: ['fängt', 'an'], en: ['starts'] },
+      { de: ['morgen'], en: ['tomorrow'] }, { de: ['um'], en: ['at'] }, { de: ['neun Uhr'], en: ['nine o’clock'] }] }] } });
+  });
+  await page.goto('/static/react/index.html');
+  await start(page);
+  await expect.poll(() => asked.length).toBe(1);
+  await expect(page.locator('.match')).toHaveCount(0);
+  await page.keyboard.press('Space');
+  const texts = side => page.locator('.prompt .example ' + side + ' .match');
+  await expect(texts('.spoken')).toHaveText(['Deutschkurs', 'fängt', 'morgen', 'um', 'neun Uhr', 'an']);
+  await expect(texts('small')).toHaveText(['German course', 'starts', 'tomorrow', 'at', 'nine o’clock']);
+  const color = locator => locator.evaluate(el => getComputedStyle(el).backgroundColor);
+  const starts = await color(texts('small').nth(1));
+  expect(await color(texts('.spoken').nth(1))).toBe(starts);
+  expect(await color(texts('.spoken').nth(5))).toBe(starts);
+  expect(await color(texts('.spoken').nth(0))).not.toBe(starts);
+  await expect(page.locator('.prompt .example .spoken')).toHaveText(words[0].line_de);
+  expect(asked).toEqual([[1, 2]]);
+  await page.waitForTimeout(500);
+  await page.screenshot({path: info.outputPath('colors.png')});
+});
+
 test('lines are created before their cards come up', async ({page}) => {
   const requests = [];
   const words = Array.from({length: 30}, (_, i) => ({ id: i + 1, de: 'Wort' + (i + 1), en: 'word' + (i + 1), stage: 0, due: 0 }));

@@ -35,7 +35,6 @@ async function mockData(page) {
 const screens = [
   ['review', '/static/react/index.html', 'learn'],
   ['library', '/library', 'library'],
-  ['books', '/books', 'books'],
   ['flashcards', '/templates/index.html?mode=flash&deck=Greetings', 'library'],
   ['folder', '/templates/folder.html?name=A1', 'library'],
   ['learn', '/templates/hi.html?deck=Greetings', 'library'],
@@ -66,7 +65,7 @@ for (const width of [390, 1280]) {
         const actionBounds = await page.locator('#actionBar').boundingBox();
         expect(actionBounds.y + actionBounds.height).toBeLessThanOrEqual(navBounds.y);
       }
-      await expect(navigation.locator('a.ui-nav-link')).toHaveText(['Learn', 'Library', 'Books', 'PDF', 'Video', 'Stories']);
+      await expect(navigation.locator('a.ui-nav-link')).toHaveText(['Learn', 'Library', 'PDF', 'Video', 'Stories']);
       await expect(navigation.locator('[aria-current="page"]')).toHaveAttribute('href', active === 'learn' ? '/' : `/${active}`);
       await expect(page.locator('.loading-overlay.is-active')).toHaveCount(0);
       if (name !== 'flashcards') await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');

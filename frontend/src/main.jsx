@@ -50,6 +50,7 @@ function Review() {
   const displayed = useRef(null);
   const requested = useRef(new Set());
   const preparing = useRef(false);
+  const colorsRequested = useRef(new Set());
   const [creating, setCreating] = useState([]);
 
   function sync(serverTime) {
@@ -137,6 +138,26 @@ function Review() {
       setActive(add);
     }).catch(() => {}).finally(() => { preparing.current = false; setCreating([]); });
   }, [data, card, creating]);
+
+  useEffect(() => {
+    // Matching colors are prepared ahead too, once a card has its line.
+    if (!card || document.hidden) return;
+    const upcoming = [card, ...[...due, ...words.filter(w => !w.due)].filter(w => w.id !== card.id)];
+    const missing = w => w.line_de && !w.pairs && !colorsRequested.current.has(w.id);
+    if (!upcoming.slice(0, LOOK_AHEAD).some(missing)) return;
+    const ids = upcoming.filter(missing).slice(0, BATCH).map(w => w.id);
+    ids.forEach(id => colorsRequested.current.add(id));
+    request('/review/colors', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }),
+    }).then(({ colors }) => {
+      const found = new Map(colors.map(item => [item.id, item.pairs]));
+      const add = w => w && found.has(w.id) ? { ...w, pairs: found.get(w.id) } : w;
+      setData(old => old && { ...old, words: old.words.map(add) });
+      setActive(add);
+      // Reloading the words drops the colors, so allow asking for them again.
+      ids.forEach(id => { if (found.has(id)) colorsRequested.current.delete(id); });
+    }).catch(() => {});
+  }, [data, card]);
 
   useEffect(() => {
     // Keep the word and line ready for this card and the one after it.

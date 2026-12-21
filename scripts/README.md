@@ -10,6 +10,8 @@ matching bilingual examples from R2 without replacing saved rows. Generating
 missing lines uses GEMINI_API_KEY and saves the result in SQL. The review screen
 does this in advance, up to 20 lines per request, when any of the next 10 cards
 has no line. A card also has a Create line button if that fails.
+Matching words of a line and its translation are stored in fc_line_pairs, which
+is created when first needed, and shown in the same color after a flip.
 
 ## Importing into a fresh database
 
@@ -32,6 +34,7 @@ The app has no flashcard folder management routes.
 
 ## Books
 
+Books are in beta. The screen is at /books and has no navigation button.
 Books are PDF files of up to 50 MB in R2. Adding the first book creates the
 tables fc_books, fc_book_pages and fc_book_words. Only the open page and the one
 after it are prepared, using GEMINI_API_KEY; scanned pages are transcribed first.

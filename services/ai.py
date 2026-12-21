@@ -96,6 +96,30 @@ Sentences:
         return None
 
 
+def match_translations(lines: list[dict]) -> dict:
+    """Match German words to their English translation inside each numbered line."""
+    numbered = json.dumps({i: dict(de=line["line_de"], en=line["line_en"]) for i, line in enumerate(lines)}, ensure_ascii=False)
+    raw = _generate(f"""You help German learners see which German words match which English words.
+
+For every numbered sentence pair, list the matching parts in German order.
+- "de" and "en" are arrays with words or short phrases copied EXACTLY from that sentence.
+- Keep each match as small as possible, usually one word on each side.
+- If the parts of one meaning are apart, such as "fängt ... an", list them separately: ["fängt", "an"].
+- Cover nouns, verbs, adjectives, adverbs, prepositions and useful pronouns. Skip articles alone,
+  punctuation and words without a counterpart. Never use the same word in two matches.
+
+Output ONLY JSON: {{"0": [{{"de": ["fängt", "an"], "en": ["starts"]}}], "1": [...]}}
+
+Sentence pairs:
+{numbered}
+""", max_retries=3)
+    try:
+        result = json.loads(raw)
+        return result if isinstance(result, dict) else {}
+    except Exception:
+        return {}
+
+
 def generate_lines(cards):
     if not GEMINI_API_KEY:
         return []
