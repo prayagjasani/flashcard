@@ -3,30 +3,32 @@ import { request } from './library';
 import { isSame, readSession, saveSession } from './session';
 
 function Steps({ stage, learned }) {
+  if (!learned) return <div/>;
   return <div className="steps" aria-label={Math.min(stage, learned) + ' of ' + learned + ' reviews'}>
     {Array.from({ length: learned }, (_, i) => <i key={i} className={i < stage ? 'done' : ''}/>)}
   </div>;
 }
 
 // Mirrors the front of the card so nothing changes when it becomes the active one.
-function NextCard({ card, due, learned }) {
+function NextCard({ card, due, learned, unit, last }) {
   return <div className="next-card" aria-hidden="true" inert>
     {card ? <>
-      <div className="meta"><span>{card.due ? 'Review' : 'New word'}</span><span>{due + ' due'}</span></div>
+      <div className="meta"><span>{card.due ? 'Review' : 'New word'}</span><span>{due + unit}</span></div>
       <div className="question">
         <h2><span className="spoken" lang="de">{card.de}</span></h2>
-        <div className="example">{card.line_de ? <span><span className="spoken" lang="de">{card.line_de}</span></span> :
+        <div className={'example' + (card.line_de?.length > 160 ? ' long' : '')}>{card.line_de ? <span><span className="spoken" lang="de">{card.line_de}</span></span> :
           <span className="create-line">Create line</span>}</div>
       </div>
       <Steps stage={card.stage} learned={learned}/>
-    </> : <p className="last">That was the last card!</p>}
+    </> : <p className="last">{last}</p>}
   </div>;
 }
 
-export default function SwipeCard({ card, next, nextDue, due, learned, busy, onSave, speak, audioError, creating }) {
+export default function SwipeCard({ card, next, nextDue, due, learned, busy, onSave, speak, audioError, creating,
+  session, unit = ' due', last = 'That was the last card!' }) {
   const panel = useRef(null);
   // After a refresh, continue with the time already used and the flipped side.
-  const [saved] = useState(() => { const old = readSession(); return isSame(old, card) ? old : {}; });
+  const [saved] = useState(() => { const old = readSession(session); return isSame(old, card) ? old : {}; });
   const clock = useRef({ total: saved.total || 0, start: null });
   const drag = useRef(null);
   const locked = useRef(false);
@@ -62,7 +64,7 @@ export default function SwipeCard({ card, next, nextDue, due, learned, busy, onS
       if (document.hidden || center < 0 || center > window.innerHeight) stop();
       else if (timer.start === null) timer.start = performance.now();
     }
-    function keep() { stop(); saveSession(card, { total: timer.total }); }
+    function keep() { stop(); saveSession(card, { total: timer.total }, session); }
     sync();
     window.addEventListener('pagehide', keep);
     document.addEventListener('visibilitychange', sync);
@@ -83,7 +85,7 @@ export default function SwipeCard({ card, next, nextDue, due, learned, busy, onS
       const { total, start } = clock.current;
       const time = Math.round(total + (start === null ? 0 : performance.now() - start));
       setElapsed(time);
-      saveSession(card, { elapsed: time });
+      saveSession(card, { elapsed: time }, session);
       return;
     }
     if (!direction) return;
@@ -131,16 +133,16 @@ export default function SwipeCard({ card, next, nextDue, due, learned, busy, onS
   const shift = leaving ? leaving * (window.innerWidth + 300) : offset;
   return <section className="swipe-area">
     <div className="pile" ref={panel}>
-      <NextCard card={next} due={nextDue} learned={learned}/>
+      <NextCard card={next} due={nextDue} learned={learned} unit={unit} last={last}/>
       <article className={'prompt' + (flipped ? ' revealed' : '') + (offset ? ' moving' : '')}
         style={{ transform: 'translateX(' + shift + 'px) rotate(' + shift / 22 + 'deg)' }}>
         <div className="meta"><span>{card.due ? 'Review' : 'New word'}</span>
-          <span>{flipped ? (elapsed / 1000).toFixed(1) + ' s' : due + ' due'}</span></div>
+          <span>{flipped ? (elapsed / 1000).toFixed(1) + ' s' : due + unit}</span></div>
         <div className="question" aria-live="polite">
           {audioError && <small role="alert">Audio unavailable. Try again.</small>}
           <h2>{spoken(card.de)}</h2>
           {flipped && <p>{card.en}</p>}
-          <div className="example">
+          <div className={'example' + (example.line_de?.length > 160 ? ' long' : '')}>
             {example.line_de ? <>
               <span>{spoken(example.line_de)}</span>
               {flipped && <small lang="en">{example.line_en}</small>}

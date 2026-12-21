@@ -30,6 +30,15 @@ go only to SQL. Back up PostgreSQL before restoring or switching databases.
 The imported folder table preserves historical assignments for recovery.
 The app has no flashcard folder management routes.
 
+## Books
+
+Books are PDF files of up to 50 MB in R2. Adding the first book creates the
+tables fc_books, fc_book_pages and fc_book_words. Only the open page and the one
+after it are prepared, using GEMINI_API_KEY; scanned pages are transcribed first.
+The text of each prepared page is sent to Gemini. A page opens for reading once
+every word was answered correctly. Studied words join a Book_ deck and the daily
+review with their sentence from the book. Deleting a book keeps those words.
+
 ## Reviews
 
 All devices use the same personal review schedule. The server ignores old

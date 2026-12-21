@@ -213,6 +213,19 @@ def create_example(card_id: int):
     return line
 
 
+def record(conn, pair, previous, elapsed_ms, missed, now):
+    """Schedule the next review of a word from one answer."""
+    stage, delay = schedule(previous.stage if previous else 0, elapsed_ms, missed)
+    due = now + delay
+    if previous and previous.learner == PERSONAL:
+        r = reviews.c
+        key = and_(r.learner == PERSONAL, r.de == pair.de, r.en == pair.en)
+        conn.execute(reviews.update().where(key).values(stage=stage, due=due))
+    else:
+        conn.execute(reviews.insert().values(learner=PERSONAL, de=pair.de, en=pair.en, stage=stage, due=due))
+    return stage, due
+
+
 @router.post('/review')
 def rate(payload: Rating):
     with db.transaction(write=True) as conn:
@@ -226,13 +239,5 @@ def rate(payload: Rating):
         now = int(time())
         if payload.due != (previous.due if previous else 0) or payload.due > now:
             raise HTTPException(409, 'This word is already scheduled. Reload your words.')
-        stage, delay = schedule(previous.stage if previous else 0, payload.elapsed_ms, payload.missed)
-        due = now + delay
-        if previous and previous.learner == PERSONAL:
-            r = reviews.c
-            key = and_(r.learner == PERSONAL, r.de == card.de, r.en == card.en)
-            conn.execute(reviews.update().where(key).values(stage=stage, due=due))
-        else:
-            conn.execute(reviews.insert().values(learner=PERSONAL, de=card.de,
-                                                 en=card.en, stage=stage, due=due))
+        stage, due = record(conn, card, previous, payload.elapsed_ms, payload.missed, now)
     return dict(stage=stage, due=due, now=now)

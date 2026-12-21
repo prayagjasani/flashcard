@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 
 from services.storage import r2_client, R2_BUCKET_NAME
 from services.executor import shutdown_executor
-from routers import screens, decks, reviews, cards, system, pdfs, videos, stories, habits
+from routers import screens, decks, reviews, cards, system, pdfs, videos, stories, habits, books
 
 # Load env
 load_dotenv(override=True)
@@ -56,6 +56,7 @@ app.include_router(system.router)
 app.include_router(pdfs.router)
 app.include_router(videos.router)
 app.include_router(habits.router)
+app.include_router(books.router)
 
 # Mount Static
 app.mount("/static", StaticFiles(directory="static"), name="static")

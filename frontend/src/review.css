@@ -63,3 +63,4 @@
 .review .next-card .example .create-line { display:inline-flex; align-items:center; min-height:44px; font-weight:800; }
 .next-card .last { grid-row:1/-1; align-self:center; margin:0; text-align:center; font-size:26px; font-weight:800; color:#347d00; }
 .review:has(.welcome) { margin-top:14px; }
+.review .example.long { font-size:17px; }

@@ -11,6 +11,7 @@ import '../../static/js/app-shell.js';
 import './review.css';
 
 const Streaks = lazy(() => import('./streaks'));
+const Books = lazy(() => import('./books'));
 const Library = lazy(() => import('./words'));
 
 function review(rating) {
@@ -183,6 +184,7 @@ function Review() {
 function App() {
   if (location.pathname === '/streaks') return <><study-navigation page="streaks"/><Streaks/></>;
   if (location.pathname === '/library') return <><study-navigation page="library"/><Library/></>;
+  if (location.pathname === '/books') return <><study-navigation page="books"/><Books/></>;
   return <Review/>;
 }
 createRoot(document.getElementById('root')).render(<Suspense fallback={<p className="empty">Loading…</p>}><App/></Suspense>);

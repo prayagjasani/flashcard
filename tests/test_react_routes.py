@@ -30,7 +30,7 @@ class ReactRoutesTest(unittest.TestCase):
         self.client = TestClient(app)
 
     def test_library_and_assets(self):
-        for path in ['/', '/library', '/folder?name=A1', '/folder?name=A1&legacy=1']:
+        for path in ['/', '/library', '/books', '/folder?name=A1', '/folder?name=A1&legacy=1']:
             response = self.client.get(path)
             self.assertEqual(response.status_code, 200)
             self.assertIn('id="root"', response.text)

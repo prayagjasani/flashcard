@@ -1,6 +1,6 @@
 // Service Worker for Flashcard App - Enables offline support
 
-const CACHE_NAME = 'flashcard-v11';
+const CACHE_NAME = 'flashcard-v12';
 const STATIC_ASSETS = [
     '/static/manifest.json',
 ];
@@ -112,7 +112,7 @@ self.addEventListener('fetch', (event) => {
 
     // Other static files (CSS/JS for the HTML pages) and prefetched documents.
     if (url.pathname.startsWith('/static/') || event.request.destination === 'document' || event.request.destination === '') {
-        if (url.pathname.startsWith('/static/') || ['/', '/library', '/create', '/pdf', '/video', '/story', '/learn', '/match', '/spelling', '/line', '/folder', '/edit'].includes(url.pathname)) {
+        if (url.pathname.startsWith('/static/') || ['/', '/library', '/books', '/create', '/pdf', '/video', '/story', '/learn', '/match', '/spelling', '/line', '/folder', '/edit'].includes(url.pathname)) {
             event.respondWith(staleWhileRevalidate(event.request, CACHE_NAME));
             return;
         }

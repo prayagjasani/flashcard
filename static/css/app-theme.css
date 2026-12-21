@@ -118,7 +118,7 @@ html body.ui-app {
 /* One navigation component, shared between React and HTML screens. */
 study-navigation { display: block; }
 .ui-app .ui-navigation { position: fixed; inset: auto 0 0; z-index: 25; height: var(--ui-nav-height); padding: 8px max(12px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); background: white; border-top: 2px solid var(--ui-line); }
-.ui-app .ui-nav-links { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; max-width: 720px; margin: 0 auto; }
+.ui-app .ui-nav-links { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; max-width: 720px; margin: 0 auto; }
 .ui-app .ui-nav-link { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; height: 60px; padding: 5px 2px; border: 2px solid transparent; border-radius: 13px; color: #626262; font-weight: 800; font-size: 11px; text-decoration: none; white-space: nowrap; }
 .ui-app .ui-nav-label-create { font-size: 0; }
 .ui-app .ui-nav-label-create::after { content: 'Create'; font-size: 11px; }

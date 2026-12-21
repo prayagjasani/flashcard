@@ -67,6 +67,7 @@ def folder_screen():
     return read_root()
 
 @router.get("/library")
+@router.get("/books")
 @router.get("/streaks")
 def react_screen():
     if REACT_INDEX.is_file():
