@@ -13,6 +13,7 @@ async function mockData(page) {
       return route.abort();
     }
     if (url.pathname.startsWith('/templates/') || url.pathname.startsWith('/static/')) return route.continue();
+    if (url.pathname === '/review') return route.fulfill({ json: { words: [], now: 1, learned: 5, days: [1] } });
     if (url.pathname === '/home-data') return route.fulfill({ json: library });
     if (url.pathname === '/cards') return route.fulfill({ json: cards });
     if (url.pathname === '/decks') return route.fulfill({ json: decks });
@@ -36,8 +37,8 @@ const screens = [
   ['spelling', '/templates/spelling.html?deck=Greetings', 'library'],
   ['match', '/templates/match.html?deck=Greetings', 'library'],
   ['line', '/templates/line.html?deck=Greetings', 'library'],
-  ['create', '/templates/create.html', 'create'],
-  ['edit', '/templates/edit.html?deck=Greetings', 'create'],
+  ['create', '/templates/create.html', 'library'],
+  ['edit', '/templates/edit.html?deck=Greetings', 'library'],
   ['pdf', '/templates/pdf.html', 'pdf'],
   ['video', '/templates/video.html', 'video'],
   ['story', '/templates/story.html', 'story'],
@@ -60,7 +61,7 @@ for (const width of [390, 1280]) {
         const actionBounds = await page.locator('#actionBar').boundingBox();
         expect(actionBounds.y + actionBounds.height).toBeLessThanOrEqual(navBounds.y);
       }
-      await expect(navigation.locator('a.ui-nav-link')).toHaveCount(5);
+      await expect(navigation.locator('a.ui-nav-link')).toHaveText(['Learn', 'PDF', 'Video', 'Stories']);
       await expect(navigation.locator('[aria-current="page"]')).toHaveAttribute('href', active === 'library' ? '/' : `/${active}`);
       await expect(page.locator('.loading-overlay.is-active')).toHaveCount(0);
       if (name !== 'flashcards') await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');

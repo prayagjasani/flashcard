@@ -1,0 +1,49 @@
+.review { width:min(600px, 91%); margin:clamp(20px,5vh,54px) auto 32px; }
+.review header,.review .meta,.lists,.words li { display:flex; align-items:center; gap:12px; }
+.review header { margin-bottom:22px; }
+.review header h1 { margin:0 auto 0 0; letter-spacing:-1px; }
+.review header a,.review .listen { display:grid; place-items:center; width:44px; height:44px; border-radius:14px; background:#e9f8d7; color:#398400; }
+.review header a svg { stroke-width:2.6; }
+.review .prompt { display:grid; grid-template-rows:auto 1fr auto; min-height:clamp(280px,46svh,440px); padding:22px; border:2px solid #dfe5dc; border-radius:28px; box-shadow:0 5px #e8eee5; background:linear-gradient(155deg,#f6fcef,white 60%); }
+.review .meta { justify-content:space-between; color:#737b72; font-weight:800; font-size:14px; }
+.meta span:first-child { color:#347d00; background:#e5f7ce; border-radius:20px; padding:5px 13px; }
+.question { text-align:center; align-self:center; padding:16px 0 24px; overflow-wrap:anywhere; }
+.review .listen { border:none; background:#ddf4ff; color:#0780b4; border-radius:50%; margin:auto; width:50px; height:50px; }
+.review .question h2 { font-size:clamp(31px,6vw,46px); line-height:1.15; margin:16px 0 10px; letter-spacing:-1.3px; }
+.question p { color:#347d00; font-size:24px; font-weight:750; margin:0; }
+.review small { display:block; font-size:15px; color:#707870; }
+.steps { display:flex; justify-content:center; gap:5px; }
+.steps i { width:22px; height:6px; border-radius:6px; background:#e4e9e1; }
+.steps .done { background:#58b614; }
+.review button:active { transform:translateY(2px); }
+.review .lists { margin:12px 0; padding:4px; background:#f2f4f1; border-radius:16px; gap:0; }
+.review .lists button { flex:1; padding:0 3px; background:none; border:none; color:#626a60; font-size:15px; }
+.review .lists button[aria-pressed=true] { background:white; box-shadow:0 2px 4px #2135141a; color:#347d00; }
+.lists b { margin-left:4px; font-size:13px; }
+.words ul { padding:0; margin:0; }
+.words li { padding:13px 4px; border-bottom:1px solid #ecefec; overflow-wrap:anywhere; }
+.words .due { margin-left:auto; text-align:right; color:#707870; font-size:13px; flex-shrink:0; max-width:32%; }
+.check { flex:none; width:20px; height:20px; border-radius:50%; background:#478f0b; color:white; font-weight:900; text-align:center; line-height:20px; }
+.check:empty { background:white; border:2px solid #d8ded5; }
+@media(max-width:420px) { .review header {gap:6px} .review header .secondary {padding:8px} .review .lists button { font-size:14px } }
+.swipe-area { margin:0 auto 28px; max-width:490px; }
+.pile { position:relative; isolation:isolate; perspective:1100px; }
+.pile::before,.pile::after { content:""; position:absolute; inset:12px 14px -11px; border:2px solid #dfe6dc; background:#f6faf3; border-radius:28px; z-index:-1; }
+.pile::before { inset:26px 30px -20px; background:#ecf3e7; z-index:-2; }
+.review .pile .prompt { position:relative; min-width:0; grid-template-columns:minmax(0,1fr); touch-action:pan-y; user-select:none; box-shadow:0 3px 0 #e1e9dc,0 12px 28px #3048240c; transition:transform .24s ease; }
+.review .prompt.moving { transition:none; }
+.review .prompt.revealed { background:linear-gradient(160deg,#ebf9de,white); }
+.review .prompt.revealed .question { animation:turn .3s ease-out; }
+.review .prompt .listen { position:relative; z-index:2; margin-bottom:36px; }
+.review .card-surface { position:absolute; inset:0; width:100%; height:100%; border:none; background:transparent; border-radius:26px; touch-action:pan-y; cursor:grab; }
+.review .card-surface:active { cursor:grabbing; transform:none; }
+.gesture { margin-top:33px; display:flex; align-items:center; justify-content:center; min-height:36px; font-size:15px; font-weight:800; color:#657263; }
+.gesture span:first-child { margin-right:auto; color:#b3422b; }
+.gesture span:last-child { color:#347d00; }
+.stamp { position:absolute; left:22px; top:68px; padding:3px 14px; color:#357909; border:3px solid; border-radius:10px; transform:rotate(-12deg); text-transform:uppercase; font-weight:1000; background:white; pointer-events:none; }
+.stamp.miss { left:auto; right:22px; color:#c54d35; transform:rotate(12deg); }
+@keyframes turn { from { transform:rotateY(-86deg); } to { transform:rotateY(0); } }
+@media(prefers-reduced-motion:reduce) { .review .pile .prompt,.review .prompt.revealed .question { transition:none; animation:none; } }
+
+.gesture span { font-size:clamp(12px,3.55vw,15px); }
+.stamp { font-size:32px; }

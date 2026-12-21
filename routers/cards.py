@@ -1,7 +1,6 @@
 import io
 import re
 import json
-import csv
 import asyncio
 import urllib.request
 import urllib.error
@@ -18,7 +17,7 @@ from services.storage import (
 )
 from services.ai import generate_lines as _gemini_generate_lines, GEMINI_API_KEY
 from services.executor import get_executor
-from services.deck_service import get_cards_silent
+from services.postgres_store import get_cards
 from utils import safe_deck_name as _safe_deck_name, safe_tts_key as _safe_tts_key_util
 
 router = APIRouter()
@@ -106,24 +105,7 @@ async def generate_lines(deck: str, limit: int | None = None, refresh: bool = Fa
             pass
 
     try:
-        # Use shared deck service instead of duplicating logic
-        cards = get_cards_silent(deck)
-        if not cards:
-            # Try inline fallback if service returns empty
-            if r2_client and R2_BUCKET_NAME:
-                csv_key = f"{R2_BUCKET_NAME}/csv/{safe}.csv"
-                try:
-                    obj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=csv_key)
-                    data = obj["Body"].read().decode("utf-8")
-                    reader = csv.reader(io.StringIO(data))
-                    for row in reader:
-                        if len(row) >= 2:
-                            en, de = row[0].strip(), row[1].strip()
-                            if en and de:
-                                cards.append({"en": en, "de": de})
-                except Exception:
-                    pass
-        
+        cards = await asyncio.to_thread(get_cards, deck)
         items = _gemini_generate_lines(cards)
         cleaned = []
         by_de = {}
@@ -245,22 +227,7 @@ def lines_debug(deck: str, limit: int | None = None):
     if not safe:
         raise HTTPException(status_code=400, detail="Invalid deck name")
     
-    # Inline get_cards logic again to avoid circular dependeny
-    cards = []
-    if r2_client and R2_BUCKET_NAME:
-        csv_key = f"{R2_BUCKET_NAME}/csv/{safe}.csv"
-        try:
-            obj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=csv_key)
-            data = obj["Body"].read().decode("utf-8")
-            reader = csv.reader(io.StringIO(data))
-            for row in reader:
-                if len(row) >= 2:
-                    en, de = row[0].strip(), row[1].strip()
-                    if de:
-                        cards.append({"de": de, "en": en})
-        except Exception:
-            pass
-
+    cards = get_cards(deck)
     if isinstance(limit, int) and limit > 0:
         cards = cards[:limit]
     

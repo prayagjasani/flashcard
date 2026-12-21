@@ -639,7 +639,7 @@
         async function saveDeckSilent() {
             if (!deck) return;
             try {
-                const content = cards.map(r => `${r.en},${r.de}`).join('\n');
+                const content = cards.map(r => [r.en, r.de].map(v => '"' + v.replaceAll('"', '""') + '"').join(',')).join('\n');
                 await fetch('/deck/update', {
                     method: 'POST',
                     headers: {

@@ -59,7 +59,7 @@
             }
         } catch(e){}
     </script>
-    <section class="deck-list" id="homeDeckList">
+    <section class="deck-list" id="homeDeckList" hidden>
         <div style="display:flex; align-items:center; justify-content:flex-start; margin:0 0 12px 0; padding:0 2px;">
             <h2 style="margin:0; font-size:1rem; font-weight:600; color:var(--text);">Folders</h2>
         </div>
@@ -142,7 +142,7 @@
                 <button class="modal__back-btn" id="multiDeckBackBtn" type="button" style="visibility:hidden;">
                     <span class="material-symbols-outlined">chevron_left</span>
                 </button>
-                <h2 id="multiDeckModalTitle" class="modal__title modal__title--center">Select Folder</h2>
+                <h2 id="multiDeckModalTitle" class="modal__title modal__title--center">Select decks</h2>
                 <div class="modal__header-spacer"></div>
             </div>
             <p id="multiDeckSelectedNames" class="modal__selected-names"></p>
@@ -261,7 +261,7 @@
         }
     </script>
 
-    <script src="/static/js/index.js"></script>
+    <script src="/static/js/index.js?v=sql"></script>
 
     <!-- PWA Service Worker Registration -->
     <script>

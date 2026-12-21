@@ -31,7 +31,7 @@ from services.ai import (
 )
 from services.audio import generate_story_audio_background
 from services.cache import get_cached, set_cached, invalidate_cache
-from services.deck_service import get_cards as _get_cards_from_service
+from services.postgres_store import get_cards as _get_cards_from_service
 from utils import safe_deck_name as _safe_deck_name
 
 

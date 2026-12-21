@@ -899,149 +899,21 @@
             try { localStorage.removeItem('pdf_folders_cache'); } catch { }
         }
 
-        // Fast home screen loader: single /home-data request + localStorage cache
         async function loadAllData() {
-            // Check localStorage for cached data (show instantly)
-            const cached = getFromCache(CACHE_KEY_HOME);
-            if (cached) {
-                cachedFolderList = cached.folders || [];
-                cachedDeckList = cached.decks || [];
-                ordersCache.folders = cached.folder_order || [];
-                updateDeckCounts();
-                renderFolderGrid();
-                renderDeckGrid();
+            try {
+                const response = await fetch('/decks');
+                if (!response.ok) throw new Error();
+                cachedDeckList = await response.json();
                 populateDeckSelect();
                 handleUrlParams();
-                requestAnimationFrame(() => hideLoader());
-                // Refresh data silently in background
-                refreshDataInBackground();
-                preloadPdfsInBackground();
-                return; // Instant — no network needed
+                if (!isOnFlashcardScreen) window.location.replace('/');
+            } catch {
+                flashApp.style.display = 'block';
+                card.innerText = 'Could not load decks. Please reload.';
+            } finally {
+                hideLoader();
             }
-
-            // Cache miss: single combined request to backend
-            showLoader();
-            try {
-                const resp = await fetch('/home-data');
-                const data = resp.ok ? await resp.json().catch(() => ({})) : {};
-
-                cachedFolderList = Array.isArray(data.folders) ? data.folders : [];
-                cachedDeckList = Array.isArray(data.decks) ? data.decks : [];
-                ordersCache.folders = Array.isArray(data.folder_order) ? data.folder_order : [];
-
-                // Persist to localStorage for instant next visit
-                saveToCache(CACHE_KEY_HOME, {
-                    folders: cachedFolderList,
-                    decks: cachedDeckList,
-                    folder_order: ordersCache.folders,
-                });
-                saveToCache(CACHE_KEY_FOLDERS, cachedFolderList);
-                saveToCache(CACHE_KEY_DECKS, cachedDeckList);
-
-                updateDeckCounts();
-            } catch { }
-
-            hideLoader();
-            renderFolderGrid();
-            renderDeckGrid();
-            populateDeckSelect();
-            handleUrlParams();
-            preloadPdfsInBackground();
         }
-
-        // Background refresh - updates cache and UI if data changed
-        async function refreshDataInBackground() {
-            try {
-                const [foldersResp, decksResp, folderOrderResp] = await Promise.all([
-                    fetch('/folders').then(r => r.json()).catch(() => null),
-                    fetch('/decks').then(r => r.json()).catch(() => null),
-                    fetch('/order/folders').then(r => r.json()).catch(() => null)
-                ]);
-
-                let needsRerender = false;
-
-                // Helper to compare folder lists by name and parent only (ignore count changes)
-                function compareFolders(a, b) {
-                    if (!a || !b || a.length !== b.length) return false;
-                    const aMap = new Map(a.map(f => [f.name, f.parent || null]));
-                    return b.every(f => aMap.get(f.name) === (f.parent || null));
-                }
-
-                // Update folders if structure changed (not just counts)
-                if (foldersResp && foldersResp.folders) {
-                    const newFolders = Array.isArray(foldersResp.folders) ? foldersResp.folders : [];
-                    if (!compareFolders(newFolders, cachedFolderList)) {
-                        cachedFolderList = newFolders;
-                        saveToCache(CACHE_KEY_FOLDERS, cachedFolderList);
-                        needsRerender = true;
-                    } else {
-                        // Just update counts silently without re-rendering
-                        cachedFolderList = newFolders;
-                        saveToCache(CACHE_KEY_FOLDERS, cachedFolderList);
-                    }
-                }
-
-                // Update folder order if changed
-                if (folderOrderResp) {
-                    const newOrder = Array.isArray(folderOrderResp) ? folderOrderResp : [];
-                    if (JSON.stringify(newOrder) !== JSON.stringify(ordersCache.folders)) {
-                        ordersCache.folders = newOrder;
-                        saveToCache('flashcard_folder_order_cache', ordersCache.folders);
-                        needsRerender = true;
-                    }
-                }
-
-                // Update decks if changed
-                if (decksResp) {
-                    const newDecks = Array.isArray(decksResp) ? decksResp : [];
-                    // Compare deck names AND folders to detect moves
-                    const getKey = d => `${d.name}:${d.folder || ''}`;
-                    const oldKeys = cachedDeckList.map(getKey).sort().join(',');
-                    const newKeys = newDecks.map(getKey).sort().join(',');
-
-                    if (oldKeys !== newKeys) {
-                        cachedDeckList = newDecks;
-                        saveToCache(CACHE_KEY_DECKS, cachedDeckList);
-                        updateDeckCounts();
-                        needsRerender = true;
-                    } else {
-                        // Just update cache silently
-                        cachedDeckList = newDecks;
-                        saveToCache(CACHE_KEY_DECKS, cachedDeckList);
-                    }
-                }
-
-                // Always save updated data to home cache to keep it in sync
-                saveToCache(CACHE_KEY_HOME, {
-                    folders: cachedFolderList,
-                    decks: cachedDeckList,
-                    folder_order: ordersCache.folders,
-                });
-
-                // Re-render only if structure actually changed
-                if (needsRerender) {
-                    renderFolderGrid();
-                    renderDeckGrid();
-                }
-            } catch { }
-        }
-
-        // Preload PDF folders and PDFs in background so /pdf is instant
-        async function preloadPdfsInBackground() {
-            try {
-                const [pdfsResp, pdfFoldersResp] = await Promise.all([
-                    fetch('/pdfs').then(r => r.json()).catch(() => null),
-                    fetch('/pdf/folders').then(r => r.json()).catch(() => null)
-                ]);
-                if (pdfsResp) {
-                    localStorage.setItem('pdfs_cache', JSON.stringify(pdfsResp));
-                }
-                if (pdfFoldersResp && pdfFoldersResp.folders) {
-                    localStorage.setItem('pdf_folders_cache', JSON.stringify({ folders: pdfFoldersResp.folders }));
-                }
-            } catch (e) { }
-        }
-
 
         function populateDeckSelect() {
             deckSelect.innerHTML = '';
@@ -2662,7 +2534,7 @@
 
         // Initialize auto-play state and load data
         initAutoPlayState();
-        // Load folders and decks in parallel for faster startup
+        // Open the requested deck directly.
         loadAllData();
 
         // Simple dropdown change handler
@@ -2723,177 +2595,10 @@
             multiDeckSelectedNamesEl.textContent = arr.length ? arr.join(', ') : '';
         }
 
-        function populateMultiDeckFolders() {
+        function populateMultiDeckDecks() {
             multiDeckList.innerHTML = '';
-            multiDeckSelectedFolder = null;
-            if (multiDeckModalTitle) multiDeckModalTitle.textContent = 'Select Folder';
             updateMultiDeckBackBtn(false);
-
-            const allFolders = Array.isArray(cachedFolderList) ? cachedFolderList.slice() : [];
-
-            if (!allFolders.length && !cachedDeckList.length) {
-                multiDeckList.innerHTML = '<p style="padding:14px;color:var(--muted);text-align:center;">No folders available.</p>';
-                return;
-            }
-
-            let rootFolders = allFolders.filter(f => !f.parent);
-
-            if (!rootFolders.length) {
-                const folderCounts = {};
-                cachedDeckList.forEach(d => {
-                    const f = d.folder || 'Uncategorized';
-                    folderCounts[f] = (folderCounts[f] || 0) + 1;
-                });
-                rootFolders = Object.keys(folderCounts).map(name => ({
-                    name,
-                    count: folderCounts[name]
-                }));
-            }
-
-            if (!rootFolders.length) {
-                multiDeckList.innerHTML = '<p style="padding:14px;color:var(--muted);text-align:center;">No folders available.</p>';
-                return;
-            }
-
-            const ordered = applyOrder(rootFolders, 'folder');
-
-            ordered.forEach((folder, index) => {
-                const name = folder.name || folder;
-                const row = document.createElement('div');
-                row.className = 'multi-deck-folder';
-
-                const decksInFolder = cachedDeckList.filter(d => (d.folder || 'Uncategorized') === name);
-                const hasSelectedDeck = decksInFolder.some(d => multiDeckSelectedNames.has(d.name));
-                if (hasSelectedDeck) row.classList.add('is-selected');
-
-                const label = document.createElement('span');
-                label.className = 'folder-label';
-                label.textContent = name;
-
-                const arrow = document.createElement('span');
-                arrow.className = 'folder-arrow material-symbols-outlined';
-                arrow.textContent = hasSelectedDeck ? 'check_circle' : 'arrow_forward_ios';
-
-                row.appendChild(label);
-                row.appendChild(arrow);
-                row.addEventListener('click', () => {
-                    populateMultiDeckFolderLevel(name);
-                });
-                multiDeckList.appendChild(row);
-
-                if (index < ordered.length - 1) {
-                    const divider = document.createElement('hr');
-                    divider.className = 'multi-deck-divider';
-                    multiDeckList.appendChild(divider);
-                }
-            });
-
-            updateMultiDeckSelectedNames();
-        }
-
-        function populateMultiDeckFolderLevel(parentName) {
-            multiDeckList.innerHTML = '';
-            multiDeckSelectedFolder = parentName;
-            if (multiDeckModalTitle) multiDeckModalTitle.textContent = parentName;
-            updateMultiDeckBackBtn(true);
-
-            const allFolders = Array.isArray(cachedFolderList) ? cachedFolderList.slice() : [];
-            const children = allFolders.filter(f => f.parent === parentName);
-
-            if (!children.length) {
-                populateMultiDeckDecks(parentName);
-                return;
-            }
-
-            const ordered = applyOrder(children, 'folder');
-
-            ordered.forEach(child => {
-                const name = child.name || child;
-                const row = document.createElement('div');
-                row.className = 'multi-deck-folder';
-
-                const decksInFolder = cachedDeckList.filter(d => (d.folder || 'Uncategorized') === name);
-                const hasSelectedDeck = decksInFolder.some(d => multiDeckSelectedNames.has(d.name));
-                if (hasSelectedDeck) row.classList.add('is-selected');
-
-                const label = document.createElement('span');
-                label.className = 'folder-label';
-                label.textContent = name;
-
-                const arrow = document.createElement('span');
-                arrow.className = 'folder-arrow material-symbols-outlined';
-                arrow.textContent = hasSelectedDeck ? 'check_circle' : 'arrow_forward_ios';
-
-                row.appendChild(label);
-                row.appendChild(arrow);
-                row.addEventListener('click', () => {
-                    populateMultiDeckDecks(name);
-                });
-                multiDeckList.appendChild(row);
-            });
-
-            // Also show decks that belong directly to this folder (not just sub-folders)
-            const directDecks = cachedDeckList.filter(d => (d.folder || 'Uncategorized') === parentName);
-            if (directDecks.length) {
-                const baseDecks = directDecks.map(d => ({ name: d.name, _raw: d }));
-                const orderedDecks = applyOrder(baseDecks, 'deck', parentName);
-
-                orderedDecks.forEach(entry => {
-                    const d = entry._raw;
-                    const row = document.createElement('div');
-                    row.className = 'multi-deck-item';
-                    if (multiDeckSelectedNames.has(d.name)) row.classList.add('is-selected');
-
-                    const label = document.createElement('span');
-                    label.textContent = d.name;
-                    row.appendChild(label);
-
-                    row.addEventListener('click', () => {
-                        if (multiDeckSelectedNames.has(d.name)) {
-                            multiDeckSelectedNames.delete(d.name);
-                            row.classList.remove('is-selected');
-                        } else {
-                            multiDeckSelectedNames.add(d.name);
-                            row.classList.add('is-selected');
-                        }
-                        updateMultiDeckSelectedNames();
-                    });
-
-                    multiDeckList.appendChild(row);
-                });
-            }
-
-            updateMultiDeckSelectedNames();
-        }
-
-        function populateMultiDeckDecks(folderName) {
-            multiDeckList.innerHTML = '';
-            multiDeckSelectedFolder = folderName;
-            if (multiDeckModalTitle) multiDeckModalTitle.textContent = folderName;
-            updateMultiDeckBackBtn(true);
-
-            // Filter decks by folder
-            const decksInFolder = cachedDeckList.filter(d => (d.folder || 'Uncategorized') === folderName);
-
-            if (!decksInFolder.length) {
-                const empty = document.createElement('p');
-                empty.textContent = 'No decks in this folder.';
-                empty.style.padding = '14px';
-                empty.style.color = 'var(--muted)';
-                empty.style.textAlign = 'center';
-                multiDeckList.appendChild(empty);
-                return;
-            }
-
-            // Apply same deck order as folder page (use folder name directly as scope)
-            const baseDecks = decksInFolder.map(d => ({
-                name: d.name,
-                _raw: d
-            }));
-            const orderedDecks = applyOrder(baseDecks, 'deck', folderName);
-
-            orderedDecks.forEach((entry, index) => {
-                const d = entry._raw;
+            cachedDeckList.forEach(d => {
                 const row = document.createElement('div');
                 row.className = 'multi-deck-item';
                 if (multiDeckSelectedNames.has(d.name)) row.classList.add('is-selected');
@@ -2924,13 +2629,10 @@
             multiDeckStatus.textContent = '';
             multiDeckSelectedNames = new Set();
             updateMultiDeckSelectedNames();
-            populateMultiDeckFolders();
+            populateMultiDeckDecks();
             multiDeckModal.classList.add('is-open');
             multiDeckModal.setAttribute('aria-hidden', 'false');
 
-            // Preload deck orders for all folders in background (no delay when clicking folder)
-            const folders = new Set(cachedDeckList.map(d => d.folder || 'Uncategorized'));
-            folders.forEach(f => refreshDeckOrder(f));
         }
 
         function closeMultiDeckModal() {
@@ -2999,7 +2701,7 @@
         });
         if (multiDeckCancelBtn) multiDeckCancelBtn.addEventListener('click', closeMultiDeckModal);
         if (multiDeckBackBtn) multiDeckBackBtn.addEventListener('click', () => {
-            populateMultiDeckFolders();
+            populateMultiDeckDecks();
         });
         multiDeckModal.addEventListener('click', (e) => {
             if (e.target.dataset.closeMulti === 'true') closeMultiDeckModal();

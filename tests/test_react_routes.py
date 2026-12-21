@@ -30,7 +30,7 @@ class ReactRoutesTest(unittest.TestCase):
         self.client = TestClient(app)
 
     def test_library_and_assets(self):
-        for path in ['/', '/folder?name=A1', '/focus']:
+        for path in ['/', '/folder?name=A1', '/folder?name=A1&legacy=1']:
             response = self.client.get(path)
             self.assertEqual(response.status_code, 200)
             self.assertIn('id="root"', response.text)
@@ -42,7 +42,7 @@ class ReactRoutesTest(unittest.TestCase):
                 self.assertEqual(self.client.get(url).status_code, 200)
 
     def test_existing_screens(self):
-        paths = ['/?mode=flash&deck=Example', '/folder?name=A1&legacy=1',
+        paths = ['/?mode=flash&deck=Example',
                  '/create', '/pdf', '/video', '/story', '/learn',
                  '/spelling', '/match', '/line']
         for path in paths:
@@ -54,7 +54,7 @@ class ReactRoutesTest(unittest.TestCase):
     def test_missing_build_falls_back(self):
         with patch.object(screens, 'REACT_INDEX', Path('static/react/missing-build.html')):
             self.assertIn('flashApp', self.client.get('/').text)
-            self.assertIn('flashApp', self.client.get('/focus').text)
+            self.assertEqual(self.client.get('/focus').status_code, 404)
             self.assertNotIn('id="root"', self.client.get('/folder?name=A1').text)
 
 

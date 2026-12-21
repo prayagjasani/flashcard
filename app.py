@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 
 from services.storage import r2_client, R2_BUCKET_NAME
 from services.executor import shutdown_executor
-from routers import screens, decks, folders, cards, system, pdfs, videos, stories, habits
+from routers import screens, decks, reviews, cards, system, pdfs, videos, stories, habits
 
 # Load env
 load_dotenv(override=True)
@@ -49,7 +49,7 @@ app.add_middleware(
 # Include Routers
 app.include_router(screens.router)
 app.include_router(decks.router)
-app.include_router(folders.router)
+app.include_router(reviews.router)
 app.include_router(stories.router)
 app.include_router(cards.router)
 app.include_router(system.router)

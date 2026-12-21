@@ -1,158 +1,144 @@
-import React, { useEffect, useState, lazy, Suspense } from 'react';
+import SwipeCard from './SwipeCard';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { deckFolder, descendants, folderUrl, normalizeLibrary, orderedFolders, request } from './library';
+import { request } from './library';
+import { StudyPicker } from './dialogs';
+import { Icon } from './ui';
 import './styles.css';
 import '../../static/css/app-theme.css';
 import '../../static/js/app-shell.js';
+import './review.css';
 
-import { Icon } from './ui';
-let dialogsPromise;
-const loadDialogs = () => {
-  if (!dialogsPromise) dialogsPromise = import('./dialogs').catch(error => { dialogsPromise = null; throw error; });
-  return dialogsPromise;
-};
-const FolderForm = lazy(() => loadDialogs().then(module => ({ default: module.FolderForm })));
-const StudyPicker = lazy(() => loadDialogs().then(module => ({ default: module.StudyPicker })));
-const Focus = lazy(() => import('./focus'));
 const Streaks = lazy(() => import('./streaks'));
 
-function App() {
-  const [path, setPath] = useState(() => location.pathname);
-  const [folderName, setFolderName] = useState(() => new URLSearchParams(location.search).get('name') || '');
-  // Library and folder screens switch instantly in-page instead of reloading the app.
-  useEffect(() => {
-    const sync = () => { setPath(location.pathname); setFolderName(new URLSearchParams(location.search).get('name') || ''); setQuery(''); };
-    const onClick = event => {
-      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      const link = event.target.closest?.('a[href]');
-      if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
-      const url = new URL(link.href, location.href);
-      if (url.origin !== location.origin) return;
-      const params = url.searchParams;
-      const inApp = (url.pathname === '/' && !params.has('mode') && !params.has('deck'))
-        || (url.pathname === '/folder' && !params.has('legacy'))
-        || url.pathname === '/streaks' || url.pathname === '/focus';
-      if (!inApp) return;
-      event.preventDefault();
-      if (url.pathname + url.search !== location.pathname + location.search) history.pushState(null, '', url.pathname + url.search);
-      sync();
-      window.scrollTo(0, 0);
-    };
-    document.addEventListener('click', onClick);
-    window.addEventListener('popstate', sync);
-    return () => { document.removeEventListener('click', onClick); window.removeEventListener('popstate', sync); };
-  }, []);
-  useEffect(() => { document.title = path === '/focus' ? 'Flashcards · Focus' : path === '/streaks' ? 'Flashcards · Streaks' : folderName ? `Flashcards · ${folderName}` : 'Flashcards · Your library'; }, [folderName, path]);
-  const [library, setLibrary] = useState(() => {
-    try {
-      const cached = localStorage.getItem('flashcard_home_cache_v1') || localStorage.getItem('home_data_cache');
-      return cached ? normalizeLibrary(JSON.parse(cached)) : null;
-    } catch { return null; }
+function review(rating) {
+  let profile = localStorage.getItem('reviewProfile');
+  if (!profile) {
+    // UUID accepts compact hexadecimal form, including on HTTP development hosts.
+    profile = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+    localStorage.setItem('reviewProfile', profile);
+  }
+  return request('/review', {
+    headers: { 'X-Learner': profile, 'Content-Type': 'application/json' },
+    method: rating ? 'POST' : 'GET', body: JSON.stringify(rating),
   });
-  useEffect(() => {
-    const connection = navigator.connection;
-    if (!library || connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || '')) return;
-    let idle;
-    const timer = setTimeout(() => {
-      const warm = () => {
-        if (navigator.onLine) loadDialogs().catch(() => {});
-      };
-      if ('requestIdleCallback' in window) idle = window.requestIdleCallback(warm, { timeout: 500 });
-      else warm();
-    }, 0);
-    return () => {
-      clearTimeout(timer);
-      if (idle !== undefined) window.cancelIdleCallback(idle);
-    };
-  }, [Boolean(library)]);
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(() => !library);
-  const [query, setQuery] = useState('');
-  const [action, setAction] = useState(null);
-  const [study, setStudy] = useState(null);
-  const [notice, setNotice] = useState('');
-  const [reordering, setReordering] = useState(false);
-  async function refresh(isBackground = false) {
-    if (!isBackground) setLoading(true);
-    setError('');
-    try {
-      const data = await request('/home-data');
-      if (data) {
-        try {
-          localStorage.setItem('flashcard_home_cache_v1', JSON.stringify(data));
-          localStorage.setItem('home_data_cache', JSON.stringify(data));
-        } catch (e) {}
-      }
-      setLibrary(normalizeLibrary(data));
-    }
-    catch (err) { if (!library) setError(err.message); }
-    finally { setLoading(false); }
-  }
-  useEffect(() => { refresh(Boolean(library)); }, []);
-  const folders = orderedFolders(library?.folders || [], library?.folder_order);
-  const decks = library?.decks || [];
-  const current = folders.find(f => f.name === folderName);
-  const search = query.trim().toLowerCase();
-  const scopedNames = folderName ? descendants(folderName, folders) : null;
-  const visibleFolders = folders.filter(f => search
-    ? f.name.toLowerCase().includes(search) && (!scopedNames || (scopedNames.has(f.name) && f.name !== folderName))
-    : (f.parent || '') === folderName);
-  const visibleDecks = decks.filter(d => search
-    ? d.name.toLowerCase().includes(search) && (!scopedNames || scopedNames.has(deckFolder(d)))
-    : folderName && deckFolder(d) === folderName);
-  async function reorder(folder, offset) {
-    const siblings = folders.filter(f => (f.parent || '') === folderName);
-    const neighbor = siblings[siblings.findIndex(f => f.name === folder.name) + offset];
-    if (!neighbor) return;
-    const order = folders.map(f => f.name);
-    const a = order.indexOf(folder.name), b = order.indexOf(neighbor.name);
-    [order[a], order[b]] = [order[b], order[a]];
-    const previousOrder = library.folder_order;
-    // Move it on screen immediately; undo only if the server rejects it.
-    setLibrary(prev => ({ ...prev, folder_order: order }));
-    setReordering(true); setError('');
-    try {
-      await request('/order/folders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ order }) });
-      setNotice('Folder order updated.');
-    } catch (err) { setLibrary(prev => ({ ...prev, folder_order: previousOrder })); setError(err.message); }
-    finally { setReordering(false); }
-  }
-  const studyDecks = scopedNames ? decks.filter(d => scopedNames.has(deckFolder(d))) : decks;
-  if (path === '/focus') return <Suspense fallback={<p className="empty" role="status">Opening focus…</p>}><Focus /></Suspense>;
-  if (path === '/streaks') return <><study-navigation key="streaks" page="streaks" /><Suspense fallback={<p className="empty" role="status">Opening your streaks…</p>}><Streaks /></Suspense></>;
-  const closeMenu = event => { event.currentTarget.closest('details').open = false; };
-  return <><study-navigation key="library" page="library" /><div className="app-shell">
-    <main id="ui-main" tabIndex="-1">
-      <div className="page-topbar"><details className="create-menu"><summary aria-label="Create">{<Icon name="plus" />}</summary><div className="menu-panel"><a href="/create" onClick={closeMenu}><Icon name="cards" />New deck</a><button onClick={e => { closeMenu(e); setAction({ type: 'create', parent: folderName }); }} disabled={!library}><Icon />New folder</button></div></details></div>
-      {folderName && <nav className="breadcrumb" aria-label="Breadcrumb"><a href="/">Library</a><span>/</span>{current?.parent && <><a href={folderUrl(current.parent)}>{current.parent}</a><span>/</span></>}<span aria-current="page">{folderName}</span></nav>}
-      {folderName && <h1 className="folder-page-title">{folderName}</h1>}
-      <section className="library" aria-labelledby="library-title"><div className="section-header"><h2 id="library-title">{folderName ? 'In this folder' : 'Your library'}{library && <span className="count">{folderName ? studyDecks.length : decks.length} decks</span>}</h2></div>
-        {folderName && <a className="text-button" href={`${folderUrl(folderName)}&legacy=1`}>Manage decks</a>}
-        <label className="search"><Icon name="search" /><input type="search" aria-label="Search folders and decks" placeholder="Search folders and decks…" value={query} onChange={e => setQuery(e.target.value)} /></label>
-        {notice && <p className="notice" role="status">{notice}</p>}
-        {error && <div className="error" role="alert"><span>{error}</span><button onClick={() => refresh()} disabled={loading}>Try again</button></div>}
-        {loading && <p className="empty" role="status">Loading your library…</p>}
-        {!loading && library && folderName && !current && <p className="empty">This folder no longer exists. <a href="/">Back to your library</a></p>}
-        {library && <div className="folder-grid">{visibleFolders.map((folder, index) => {
-          const nested = descendants(folder.name, folders);
-          const count = decks.filter(d => nested.has(deckFolder(d))).length;
-          const children = folders.filter(f => f.parent === folder.name).length;
-          return <article className="folder-card" key={folder.name}><a className="folder-link" href={folderUrl(folder.name)}><span className="folder-icon"><Icon /></span><span><strong>{folder.name}</strong><small>{children > 0 && `${children} subfolder${children === 1 ? '' : 's'} · `}{count} deck{count === 1 ? '' : 's'}</small></span></a>
-            {folder.name !== 'Uncategorized' && <details className="folder-menu"><summary aria-label={`Manage ${folder.name}`}>⋮</summary><div className="menu-panel">{['rename', 'move', 'delete'].map(type => <button key={type} onClick={e => { e.currentTarget.closest('details').open = false; setAction({ type, folder }); }}>{type[0].toUpperCase() + type.slice(1)}</button>)}{!search && <><button disabled={reordering || index === 0} onClick={() => reorder(folder, -1)}>Move up</button><button disabled={reordering || index === visibleFolders.length - 1} onClick={() => reorder(folder, 1)}>Move down</button></>}</div></details>}
-          </article>;
-        })}</div>}
-        {visibleDecks.length > 0 && <><h3 className="list-label">Decks</h3><div className="folder-grid">{visibleDecks.map(deck => <button className="deck-row" key={deck.name} onClick={() => setStudy(deck.name)}><span className="folder-icon"><Icon name="cards" /></span><span><strong>{deck.name}</strong><small>{deckFolder(deck)}</small></span><Icon name="arrow" /></button>)}</div></>}
-        {!loading && library && !visibleFolders.length && !visibleDecks.length && !error && <div className="empty"><Icon name="cards" width="32" height="32" /><h3>{search ? 'No matches yet' : 'Room for something new'}</h3><p>{search ? 'Try another folder or deck name.' : 'Create a deck to start your next study session.'}</p>{search ? <button className="secondary" onClick={() => setQuery('')}>Clear search</button> : <a className="primary" href="/create">Create your first deck</a>}</div>}
-      </section>
-    </main>
-    <Suspense fallback={null}>
-    {action && <FolderForm action={action} folders={folders} onClose={() => setAction(null)} onSaved={() => { setAction(null); setNotice('Folder updated.'); refresh(true); }} />}
-    {study !== null && <StudyPicker decks={studyDecks} initialDeck={study} onClose={() => setStudy(null)} />}
-    </Suspense>
-  </div></>;
 }
 
-createRoot(document.getElementById('root')).render(<App />);
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('/static/sw.js', { updateViaCache: 'none' }).catch(() => {}));
+function WordList({ data, now, current }) {
+  const [learned, setLearned] = useState(false);
+  const [query, setQuery] = useState('');
+  const [limit, setLimit] = useState(30);
+  const known = data.words.filter(w => w.stage >= data.learned).length;
+  const matches = data.words.filter(w => (w.stage >= data.learned) === learned &&
+    (w.de + ' ' + w.en).toLowerCase().includes(query.trim().toLowerCase()));
+  function status(w) {
+    if (!w.due) return 'New';
+    if (w.due <= now) return 'Due now';
+    return new Date(w.due * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  }
+  return <section className="words">
+    <h2>My words</h2>
+    <div className="lists">{['Still learning', 'Learned'].map((label, i) =>
+      <button key={label} aria-pressed={learned === !!i} onClick={() => { setLearned(!!i); setLimit(30); setQuery(''); }}>
+        {label} <b>{i ? known : data.words.length - known}</b>
+      </button>)}</div>
+    <label className="search"><Icon name="search"/><input type="search" aria-label="Search words" placeholder="Search German or English" value={query} onChange={e => { setQuery(e.target.value); setLimit(30); }}/></label>
+    {!matches.length && <p className="empty">{query ? 'No matching words.' : learned ? 'Words move here after five successful reviews in a row.' : 'No words left to learn.'}</p>}
+    <ul>{matches.slice(0, limit).map(w => <li key={w.id}>
+      <span className="check">{learned ? '✓' : ''}</span>
+      <span><strong lang="de">{w.de}</strong><small>{w.id === current ? 'On the card' : w.en}</small></span>
+      <span className="due">{status(w)}</span>
+    </li>)}</ul>
+    {limit < matches.length && <button className="secondary" onClick={() => setLimit(limit + 30)}>Show more</button>}
+  </section>;
 }
+
+function Review() {
+  const [active, setActive] = useState(null);
+  const [data, setData] = useState(null);
+  const [shown, show] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [audioError, setAudioError] = useState(false);
+  const [decks, setDecks] = useState(null);
+  const [now, setNow] = useState(0);
+  const audio = useRef(null);
+  const offset = useRef(0);
+
+  function sync(serverTime) {
+    offset.current = serverTime - Date.now() / 1000;
+    setNow(serverTime);
+  }
+  async function load() {
+    setError('');
+    setData(null);
+    setActive(null);
+    try {
+      const result = await review();
+      if (!Array.isArray(result.words)) throw new Error('Unable to load your words.');
+      sync(result.now);
+      setData(result);
+      show(false);
+    } catch (e) { setError(e.message); }
+  }
+  useEffect(() => {
+    load();
+    const timer = setInterval(() => setNow(Date.now() / 1000 + offset.current), 15000);
+    function restore(e) { if (e.persisted) load(); }
+    window.addEventListener('pageshow', restore);
+    return () => { clearInterval(timer); window.removeEventListener('pageshow', restore); };
+  }, []);
+
+  const words = data?.words || [];
+  const due = words.filter(w => w.due && w.due <= now).sort((a,b) => a.due - b.due);
+  const next = due[0] || words.find(w => !w.due);
+  // Keep the displayed prompt stable if another review comes due mid-answer.
+  const card = active || next;
+  useEffect(() => {
+    if (!active && next) setActive(next);
+  }, [active, next]);
+
+  async function grade(elapsed_ms, missed) {
+    setBusy(true);
+    try {
+      const [result] = await Promise.all([
+        review({ id: card.id, due: card.due, missed, elapsed_ms: missed ? undefined : elapsed_ms }),
+        new Promise(resolve => setTimeout(resolve, 240)),
+      ]);
+      sync(result.now);
+      setData({ ...data, words: words.map(w => w.id === card.id ? { ...w, stage: result.stage, due: result.due } : w) });
+      audio.current?.pause();
+      setAudioError(false);
+      show(false);
+      setActive(null);
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
+  function speak() {
+    audio.current?.pause();
+    const player = new Audio('/tts?lang=de&text=' + encodeURIComponent(card.de));
+    audio.current = player;
+    setAudioError(false);
+    player.play().catch(() => { if (player === audio.current) setAudioError(true); });
+  }
+  return <><study-navigation page="library"/><main id="ui-main" className="review">
+    <header><h1>Daily review</h1>
+      <button className="secondary" onClick={() => request('/decks').then(setDecks).catch(e => setError(e.message))}><Icon name="cards"/>Decks</button>
+      <a href="/create" aria-label="Add deck"><Icon name="plus"/></a>
+    </header>
+    {error ? <p role="alert">{error} <button className="secondary" onClick={load}>Reload</button></p> :
+      !data ? <p role="status">Loading your words…</p> : card ? <>
+      <SwipeCard key={card.id} card={card} due={due.length} learned={data.learned}
+        paused={!!decks} busy={busy} onSave={grade} onFlip={() => show(true)}
+        speak={speak} audioError={audioError}/>
+    </> : <p className="empty">{words.length ? 'All caught up! Next review ' + new Date(Math.min(...words.map(w => w.due))*1000).toLocaleString() : 'Add a deck to start learning.'}</p>}
+    {data && <WordList data={data} now={now} current={!shown && card?.id}/>}
+    {decks && <StudyPicker decks={decks} onClose={() => setDecks(null)}/>}
+  </main></>;
+}
+
+function App() {
+  if (location.pathname === '/streaks') return <><study-navigation page="streaks"/><Streaks/></>;
+  return <Review/>;
+}
+createRoot(document.getElementById('root')).render(<Suspense fallback={<p className="empty">Loading…</p>}><App/></Suspense>);

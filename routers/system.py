@@ -2,7 +2,7 @@ import io
 import os
 import re
 import json
-import csv
+from services import postgres_store as db
 import hashlib
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
@@ -126,38 +126,10 @@ def audio_cleanup(dry_run: bool = False):
     if not r2_client or not R2_BUCKET_NAME:
         raise HTTPException(status_code=400, detail="Cloudflare R2 is not configured")
     try:
-        valid_texts = set()
-        idx_key = f"{R2_BUCKET_NAME}/csv/index.json"
-        decks = []
-        try:
-            idx_obj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=idx_key)
-            idx_data = idx_obj["Body"].read().decode("utf-8")
-            parsed = json.loads(idx_data)
-            if isinstance(parsed, list):
-                decks = parsed
-        except ClientError as e:
-            code = e.response.get("Error", {}).get("Code")
-            if code not in ("404", "NoSuchKey", "NotFound"):
-                raise HTTPException(status_code=500, detail=str(e))
-        except Exception:
-            decks = []
-
-        for d in decks:
-            if not isinstance(d, dict):
-                continue
-            name = d.get("name") or ""
-            file_key = d.get("file") or f"{R2_BUCKET_NAME}/csv/{_safe_deck_name(name)}.csv"
-            try:
-                obj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=file_key)
-                data = obj["Body"].read().decode("utf-8")
-                reader = csv.reader(io.StringIO(data))
-                for row in reader:
-                    if len(row) >= 2:
-                        de = (row[1] or "").strip()
-                        if de:
-                            valid_texts.add(de)
-            except Exception:
-                pass
+        with db.transaction() as conn:
+            valid_texts = set(conn.scalars(db.select(db.cards.c.de)))
+            names = list(conn.scalars(db.select(db.decks.c.name)))
+        for name in names:
             try:
                 lkey = _lines_key(name)
                 lobj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=lkey)

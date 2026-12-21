@@ -63,16 +63,8 @@ def story_screen():
     return FileResponse('templates/story.html')
 
 @router.get("/folder")
-def folder_screen(legacy: bool = False):
-    if not legacy and REACT_INDEX.is_file():
-        return FileResponse(REACT_INDEX, headers={'Cache-Control': 'no-cache'})
-    return FileResponse('templates/folder.html')
-
-@router.get("/focus")
-def focus_screen():
-    if REACT_INDEX.is_file():
-        return FileResponse(REACT_INDEX, headers={'Cache-Control': 'no-cache'})
-    return FileResponse('templates/index.html')
+def folder_screen():
+    return read_root()
 
 @router.get("/streaks")
 def streaks_screen():

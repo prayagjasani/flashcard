@@ -1,6 +1,6 @@
 // Service Worker for Flashcard App - Enables offline support
 
-const CACHE_NAME = 'flashcard-v8';
+const CACHE_NAME = 'flashcard-v10';
 const STATIC_ASSETS = [
     '/static/manifest.json',
 ];
