@@ -195,6 +195,21 @@ class ReviewTests(unittest.TestCase):
         words = self.client.get('/review').json()['words']
         self.assertEqual(next(w['stage'] for w in words if w['de'] == 'Tschüss'), 4)
 
+    def test_editor_never_overwrites_unseen_changes(self):
+        seen = '"Hi, hello",Hallo'
+        save = lambda content, previous=None: self.client.post('/deck/update', json={'name': 'One', 'content': content, 'previous': previous}).status_code
+        self.assertEqual(save(seen + '\nBye,Tschüss', seen), 200)
+        self.assertEqual(save(seen + '\nBread,Brot', seen), 409)
+        self.assertEqual([c['de'] for c in self.client.get('/cards?deck=One').json()], ['Hallo', 'Tschüss'])
+        self.assertEqual(save('', seen + '\nBye,Tschüss'), 200)
+        self.assertEqual(self.client.get('/cards?deck=One').json(), [])
+        self.assertEqual({d['name']: d['count'] for d in self.client.get('/decks').json()}, {'One': 0, 'Two': 1})
+
+    def test_deck_names_stay_unique(self):
+        self.assertEqual(self.client.post('/deck/create', json={'name': 'One', 'data': 'a,b'}).status_code, 409)
+        rename = lambda new: self.client.post('/deck/rename', json={'old_name': 'One', 'new_name': new}).status_code
+        self.assertEqual([rename('Two'), rename('One'), rename('Three')], [409, 200, 200])
+
     def test_sql_edit(self):
         self.client.post('/deck/update', json={'name':'One','content':'Bye,Tschuss'})
         self.assertEqual(len(self.client.get('/review').json()['words']), 2)

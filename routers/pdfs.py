@@ -22,7 +22,7 @@ from models import (
     PdfFolderDelete,
     PdfFolderMove,
 )
-from services.storage import r2_client, R2_BUCKET_NAME, order_pdfs_key as _order_pdfs_key
+from services.storage import load_json, r2_client, R2_BUCKET_NAME, order_pdfs_key as _order_pdfs_key
 from services.cache import get_cached, set_cached, invalidate_cache
 from utils import safe_deck_name as _safe_name
 
@@ -40,6 +40,24 @@ def _pdf_index_key() -> str:
 
 def _pdf_folders_index_key() -> str:
     return f"{R2_BUCKET_NAME}/pdf/folders/index.json"
+
+
+def _pdf_parents_key() -> str:
+    return f"{R2_BUCKET_NAME}/pdf/folders/parents.json"
+
+
+def _read(key: str, default=None):
+    return load_json(r2_client, R2_BUCKET_NAME, key, [] if default is None else default)
+
+
+def _folder_names() -> list[str]:
+    return [x for x in _read(_pdf_folders_index_key()) if isinstance(x, str)]
+
+
+def _write(key: str, value) -> None:
+    r2_client.put_object(
+        Bucket=R2_BUCKET_NAME, Key=key, Body=json.dumps(value).encode("utf-8"), ContentType="application/json"
+    )
 
 
 def _thumb_key(name: str) -> str:
@@ -78,19 +96,20 @@ def _build_thumb(content: bytes, safe_name: str) -> str | None:
         return None
 
 
+def _parent(name: str, parents: dict, known: set[str]) -> str | None:
+    """The folder that holds this one, or None at the top level or in a loop."""
+    parent, visited = parents.get(name), {name}
+    while parent in known and parent not in visited:
+        visited.add(parent)
+        parent = parents.get(parent)
+    return parents.get(name) if parent not in visited and parents.get(name) in known else None
+
+
 @router.get("/pdf/folders")
 def get_pdf_folders():
     if not r2_client or not R2_BUCKET_NAME:
         raise HTTPException(status_code=400, detail="Cloudflare R2 is not configured")
-    pdf_index: list[dict] = []
-    try:
-        obj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=_pdf_index_key())
-        data = obj["Body"].read().decode("utf-8")
-        parsed = json.loads(data)
-        if isinstance(parsed, list):
-            pdf_index = [d for d in parsed if isinstance(d, dict)]
-    except Exception:
-        pdf_index = []
+    pdf_index = [d for d in _read(_pdf_index_key()) if isinstance(d, dict)]
     counts: dict[str, int] = {}
     folders_from_pdfs: set[str] = set()
     for d in pdf_index:
@@ -99,16 +118,8 @@ def get_pdf_folders():
             continue
         folders_from_pdfs.add(f)
         counts[f] = counts.get(f, 0) + 1
-    index_names: list[str] = []
-    key = _pdf_folders_index_key()
-    try:
-        obj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=key)
-        data = obj["Body"].read().decode("utf-8")
-        parsed = json.loads(data)
-        if isinstance(parsed, list):
-            index_names = [x for x in parsed if isinstance(x, str)]
-    except Exception:
-        index_names = []
+    index_names = _folder_names()
+    parents = _read(_pdf_parents_key(), {})
     ordered: list[dict] = []
     seen: set[str] = set()
     for name in index_names:
@@ -123,225 +134,88 @@ def get_pdf_folders():
         seen.add(name)
     if "Uncategorized" not in seen:
         ordered.append({"name": "Uncategorized", "count": counts.get("Uncategorized", 0), "parent": None})
+    for folder in ordered:
+        folder["parent"] = _parent(folder["name"], parents, seen)
     return {"folders": ordered}
+
+
+def _folder(value: str) -> str:
+    if not r2_client or not R2_BUCKET_NAME:
+        raise HTTPException(status_code=400, detail="Cloudflare R2 is not configured")
+    name = _safe_name(value)
+    if not name:
+        raise HTTPException(status_code=400, detail="Folder name required")
+    return name
+
+
+def _refile(source: str, target: str | None) -> None:
+    """Move every PDF from one folder to another, or out of all folders."""
+    items = _read(_pdf_index_key())
+    moved = [d for d in items if isinstance(d, dict) and (d.get("folder") or "Uncategorized") == source]
+    for d in moved:
+        if target and target != "Uncategorized":
+            d["folder"] = target
+        else:
+            d.pop("folder", None)
+    if moved:
+        _write(_pdf_index_key(), items)
 
 
 @router.post("/pdf/folder/create")
 def pdf_folder_create(payload: PdfFolderCreate):
-    if not r2_client or not R2_BUCKET_NAME:
-        raise HTTPException(status_code=400, detail="Cloudflare R2 is not configured")
-    name = _safe_name(payload.name)
-    if not name:
-        raise HTTPException(status_code=400, detail="Folder name required")
-    key = _pdf_folders_index_key()
-    items: list[str] = []
-    try:
-        obj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=key)
-        data = obj["Body"].read().decode("utf-8")
-        parsed = json.loads(data)
-        if isinstance(parsed, list):
-            items = [x for x in parsed if isinstance(x, str)]
-    except Exception:
-        items = []
-    if name not in items:
-        items.append(name)
-    try:
-        r2_client.put_object(
-            Bucket=R2_BUCKET_NAME,
-            Key=key,
-            Body=json.dumps(items).encode("utf-8"),
-            ContentType="application/json",
-        )
-
-        if payload.parent:
-            parent = _safe_name(payload.parent)
-            if parent and parent != name:
-                parents_key = f"{R2_BUCKET_NAME}/pdf/folders/parents.json"
-                parents_data = {}
-                try:
-                    obj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=parents_key)
-                    data = obj["Body"].read().decode("utf-8")
-                    parsed = json.loads(data)
-                    if isinstance(parsed, dict):
-                        parents_data = parsed
-                except Exception:
-                    pass
-                
-                parents_data[name] = parent
-                r2_client.put_object(
-                    Bucket=R2_BUCKET_NAME,
-                    Key=parents_key,
-                    Body=json.dumps(parents_data).encode("utf-8"),
-                    ContentType="application/json"
-                )
-
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-    invalidate_cache("pdfs:folders")
-    return {"ok": True, "name": name, "parent": payload.parent}
+    name = _folder(payload.name)
+    names = _folder_names()
+    if name in names or name == "Uncategorized":
+        raise HTTPException(409, "You already have a folder with this name.")
+    parent = _safe_name(payload.parent) if payload.parent else None
+    if parent:
+        parents = _read(_pdf_parents_key(), {})
+        parents[name] = parent
+        _write(_pdf_parents_key(), parents)
+    _write(_pdf_folders_index_key(), [*names, name])
+    invalidate_cache("pdfs:")
+    return {"ok": True, "name": name, "parent": parent}
 
 
 @router.post("/pdf/folder/rename")
 def pdf_folder_rename(payload: PdfFolderRename):
-    if not r2_client or not R2_BUCKET_NAME:
-        raise HTTPException(status_code=400, detail="Cloudflare R2 is not configured")
-    old = _safe_name(payload.old_name)
-    new = _safe_name(payload.new_name)
-    if not old or not new:
-        raise HTTPException(status_code=400, detail="Folder name required")
-    key = _pdf_folders_index_key()
-    items: list[str] = []
-    try:
-        obj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=key)
-        data = obj["Body"].read().decode("utf-8")
-        parsed = json.loads(data)
-        if isinstance(parsed, list):
-            items = [x for x in parsed if isinstance(x, str)]
-    except Exception:
-        items = []
-    changed = False
-    if old in items:
-        items = [new if x == old else x for x in items]
-        changed = True
-    elif new not in items:
-        items.append(new)
-        changed = True
-    if changed:
-        try:
-            r2_client.put_object(
-                Bucket=R2_BUCKET_NAME,
-                Key=key,
-                Body=json.dumps(items).encode("utf-8"),
-                ContentType="application/json",
-            )
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=str(e))
-    index_key = _pdf_index_key()
-    try:
-        obj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=index_key)
-        data = obj["Body"].read().decode("utf-8")
-        parsed = json.loads(data)
-        if isinstance(parsed, list):
-            updated = False
-            for d in parsed:
-                if isinstance(d, dict) and (d.get("folder") or "") == old:
-                    d["folder"] = new
-                    updated = True
-            if updated:
-                r2_client.put_object(
-                    Bucket=R2_BUCKET_NAME,
-                    Key=index_key,
-                    Body=json.dumps(parsed).encode("utf-8"),
-                    ContentType="application/json",
-                )
-    except Exception:
-        pass
+    old, new = _folder(payload.old_name), _folder(payload.new_name)
+    names, parents = _folder_names(), _read(_pdf_parents_key(), {})
+    if old != new:
+        if new in names or new == "Uncategorized":
+            raise HTTPException(409, "You already have a folder with this name.")
+        # The new name is listed first, so an interruption leaves an extra folder, not lost PDFs.
+        _write(_pdf_folders_index_key(), [new if x == old else x for x in names] if old in names else [*names, new])
+        _refile(old, new)
+        if old in parents or old in parents.values():
+            _write(_pdf_parents_key(), {(new if k == old else k): (new if v == old else v) for k, v in parents.items()})
     invalidate_cache("pdfs:")
     return {"ok": True, "old_name": old, "new_name": new}
 
 
 @router.delete("/pdf/folder/delete")
 def pdf_folder_delete(payload: PdfFolderDelete):
-    if not r2_client or not R2_BUCKET_NAME:
-        raise HTTPException(status_code=400, detail="Cloudflare R2 is not configured")
-    name = _safe_name(payload.name)
-    if not name:
-        raise HTTPException(status_code=400, detail="Folder name required")
-    key = _pdf_folders_index_key()
-    try:
-        obj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=key)
-        data = obj["Body"].read().decode("utf-8")
-        parsed = json.loads(data)
-        items: list[str] = []
-        if isinstance(parsed, list):
-            items = [x for x in parsed if isinstance(x, str) and x != name]
-        r2_client.put_object(
-            Bucket=R2_BUCKET_NAME,
-            Key=key,
-            Body=json.dumps(items).encode("utf-8"),
-            ContentType="application/json",
-        )
-    except Exception:
-        pass
-    index_key = _pdf_index_key()
-    try:
-        obj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=index_key)
-        data = obj["Body"].read().decode("utf-8")
-        parsed = json.loads(data)
-        if isinstance(parsed, list):
-            updated = False
-            for d in parsed:
-                if isinstance(d, dict) and (d.get("folder") or "") == name:
-                    d.pop("folder", None)
-                    updated = True
-            if updated:
-                r2_client.put_object(
-                    Bucket=R2_BUCKET_NAME,
-                    Key=index_key,
-                    Body=json.dumps(parsed).encode("utf-8"),
-                    ContentType="application/json",
-                )
-    except Exception:
-        pass
+    name = _folder(payload.name)
+    names, parents = _folder_names(), _read(_pdf_parents_key(), {})
+    _refile(name, None)
+    if name in parents or name in parents.values():
+        # Folders inside the deleted one move up to where it was.
+        up = parents.pop(name, None)
+        parents = {k: (up if v == name else v) for k, v in parents.items()}
+        _write(_pdf_parents_key(), {k: v for k, v in parents.items() if v and v != k})
+    _write(_pdf_folders_index_key(), [x for x in names if x != name])
     invalidate_cache("pdfs:")
     return {"ok": True, "deleted": name}
 
 
 @router.post("/pdf/folder/move")
 def pdf_folder_move(payload: PdfFolderMove):
-    if not r2_client or not R2_BUCKET_NAME:
-        raise HTTPException(status_code=400, detail="Cloudflare R2 is not configured")
-    source = _safe_name(payload.source)
-    if not source:
-        raise HTTPException(status_code=400, detail="Source folder required")
+    source = _folder(payload.source)
     target = _safe_name(payload.target) if payload.target else None
-    key = _pdf_folders_index_key()
-    items: list[str] = []
-    try:
-        obj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=key)
-        data = obj["Body"].read().decode("utf-8")
-        parsed = json.loads(data)
-        if isinstance(parsed, list):
-            items = [x for x in parsed if isinstance(x, str)]
-    except Exception:
-        items = []
-    changed_index = False
-    if target and target not in items:
-        items.append(target)
-        changed_index = True
-    if changed_index:
-        try:
-            r2_client.put_object(
-                Bucket=R2_BUCKET_NAME,
-                Key=key,
-                Body=json.dumps(items).encode("utf-8"),
-                ContentType="application/json",
-            )
-        except Exception as e:
-            raise HTTPException(status_code=500, detail=str(e))
-    index_key = _pdf_index_key()
-    try:
-        obj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=index_key)
-        data = obj["Body"].read().decode("utf-8")
-        parsed = json.loads(data)
-        if isinstance(parsed, list):
-            updated = False
-            for d in parsed:
-                if isinstance(d, dict) and (d.get("folder") or "") == source:
-                    if target:
-                        d["folder"] = target
-                    else:
-                        d.pop("folder", None)
-                    updated = True
-            if updated:
-                r2_client.put_object(
-                    Bucket=R2_BUCKET_NAME,
-                    Key=index_key,
-                    Body=json.dumps(parsed).encode("utf-8"),
-                    ContentType="application/json",
-                )
-    except Exception:
-        pass
+    names = _folder_names()
+    if target and target not in names and target != "Uncategorized":
+        _write(_pdf_folders_index_key(), [*names, target])
+    _refile(source, target)
     invalidate_cache("pdfs:")
     return {"ok": True, "source": source, "target": target}
 
@@ -405,6 +279,8 @@ def upload_pdf(
         raise HTTPException(status_code=413, detail="PDF exceeds 25 MB")
     if not content:
         raise HTTPException(status_code=400, detail="Empty PDF")
+    index_key = _pdf_index_key()
+    items = _read(index_key)
     key = f"{R2_BUCKET_NAME}/pdf/{safe_name}.pdf"
     thumb_key = _build_thumb(content, safe_name)
     try:
@@ -416,20 +292,6 @@ def upload_pdf(
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-    index_key = _pdf_index_key()
-    items = []
-    try:
-        obj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=index_key)
-        data = obj["Body"].read().decode("utf-8")
-        parsed = json.loads(data)
-        if isinstance(parsed, list):
-            items = parsed
-    except ClientError as e:
-        code = e.response.get("Error", {}).get("Code")
-        if code not in ("404", "NoSuchKey", "NotFound"):
-            raise HTTPException(status_code=500, detail=str(e))
-    except Exception:
-        pass
     now_iso = datetime.now(timezone.utc).isoformat()
     safe_folder = _safe_name(folder) if folder else None
     updated = False
@@ -476,6 +338,8 @@ def rename_pdf(payload: PdfRename):
         raise HTTPException(status_code=400, detail="PDF name required")
     if old == new:
         raise HTTPException(status_code=400, detail="New name must be different")
+    index_key = _pdf_index_key()
+    items = _read(index_key)
     old_key = f"{R2_BUCKET_NAME}/pdf/{old}.pdf"
     new_key = f"{R2_BUCKET_NAME}/pdf/{new}.pdf"
     try:
@@ -498,16 +362,6 @@ def rename_pdf(payload: PdfRename):
         r2_client.delete_object(Bucket=R2_BUCKET_NAME, Key=old_key)
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
-    index_key = _pdf_index_key()
-    items = []
-    try:
-        obj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=index_key)
-        data = obj["Body"].read().decode("utf-8")
-        parsed = json.loads(data)
-        if isinstance(parsed, list):
-            items = parsed
-    except Exception:
-        pass
     now_iso = datetime.now(timezone.utc).isoformat()
     folders = set()
     for d in items:
@@ -571,6 +425,8 @@ def delete_pdf(payload: PdfDelete):
     name = _safe_name(payload.name)
     if not name:
         raise HTTPException(status_code=400, detail="PDF name required")
+    index_key = _pdf_index_key()
+    items = _read(index_key)
     key = f"{R2_BUCKET_NAME}/pdf/{name}.pdf"
     thumb_key = _thumb_key(name)
     try:
@@ -583,16 +439,6 @@ def delete_pdf(payload: PdfDelete):
         code = e.response.get("Error", {}).get("Code")
         if code not in ("404", "NoSuchKey", "NotFound"):
             raise HTTPException(status_code=500, detail=str(e))
-    index_key = _pdf_index_key()
-    items = []
-    try:
-        obj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=index_key)
-        data = obj["Body"].read().decode("utf-8")
-        parsed = json.loads(data)
-        if isinstance(parsed, list):
-            items = parsed
-    except Exception:
-        pass
     folders = set()
     new_items = []
     for d in items:
@@ -640,15 +486,7 @@ def move_pdf(payload: PdfMove):
         raise HTTPException(status_code=400, detail="PDF name required")
     folder = _safe_name(payload.folder) if payload.folder else None
     index_key = _pdf_index_key()
-    items = []
-    try:
-        obj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=index_key)
-        data = obj["Body"].read().decode("utf-8")
-        parsed = json.loads(data)
-        if isinstance(parsed, list):
-            items = parsed
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    items = _read(index_key)
     prev_folder = None
     for d in items:
         if isinstance(d, dict) and d.get("name") == name:

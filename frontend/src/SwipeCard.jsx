@@ -11,14 +11,14 @@ function Steps({ stage, learned }) {
 }
 
 // Mirrors the front of the card so nothing changes when it becomes the active one.
-function NextCard({ card, due, learned, unit, last }) {
+function NextCard({ card, due, learned, unit, last, label, reverse, canCreate }) {
   return <div className="next-card" aria-hidden="true" inert>
     {card ? <>
-      <div className="meta"><span>{card.due ? 'Review' : 'New word'}</span><span>{due + unit}</span></div>
+      <div className="meta"><span>{label || (card.due ? 'Review' : 'New word')}</span><span>{due + unit}</span></div>
       <div className="question">
-        <h2><span className="spoken" lang="de">{card.de}</span></h2>
-        <div className={'example' + (card.line_de?.length > 160 ? ' long' : '')}>{card.line_de ? <span><span className="spoken" lang="de">{card.line_de}</span></span> :
-          <span className="create-line">Create line</span>}</div>
+        <h2><span className="spoken" lang={reverse ? 'en' : 'de'}>{reverse ? card.en : card.de}</span></h2>
+        {!reverse && <div className={'example' + (card.line_de?.length > 160 ? ' long' : '')}>{card.line_de ? <span><span className="spoken" lang="de">{card.line_de}</span></span> :
+          canCreate && <span className="create-line">Create line</span>}</div>}
       </div>
       <Steps stage={card.stage} learned={learned}/>
     </> : <p className="last">{last}</p>}
@@ -26,7 +26,7 @@ function NextCard({ card, due, learned, unit, last }) {
 }
 
 export default function SwipeCard({ card, next, nextDue, due, learned, busy, onSave, speak, audioError, creating,
-  session, unit = ' due', last = 'That was the last card!' }) {
+  session, unit = ' due', last = 'That was the last card!', label, reverse = false, canCreate = true, onFlip }) {
   const panel = useRef(null);
   // After a refresh, continue with the time already used and the flipped side.
   const [saved] = useState(() => { const old = readSession(session); return isSame(old, card) ? old : {}; });
@@ -87,6 +87,7 @@ export default function SwipeCard({ card, next, nextDue, due, learned, busy, onS
       const { total, start } = clock.current;
       const time = Math.round(total + (start === null ? 0 : performance.now() - start));
       setElapsed(time);
+      onFlip?.();
       saveSession(card, { elapsed: time }, session);
       return;
     }
@@ -135,26 +136,27 @@ export default function SwipeCard({ card, next, nextDue, due, learned, busy, onS
   const shift = leaving ? leaving * (window.innerWidth + 300) : offset;
   return <section className="swipe-area">
     <div className="pile" ref={panel}>
-      <NextCard card={next} due={nextDue} learned={learned} unit={unit} last={last}/>
+      <NextCard card={next} due={nextDue} learned={learned} unit={unit} last={last}
+        label={label} reverse={reverse} canCreate={canCreate}/>
       <article className={'prompt' + (flipped ? ' revealed' : '') + (offset ? ' moving' : '')}
         style={{ transform: 'translateX(' + shift + 'px) rotate(' + shift / 22 + 'deg)' }}>
-        <div className="meta"><span>{card.due ? 'Review' : 'New word'}</span>
+        <div className="meta"><span>{label || (card.due ? 'Review' : 'New word')}</span>
           <span>{flipped ? (elapsed / 1000).toFixed(1) + ' s' : due + unit}</span></div>
         <div className="question" aria-live="polite">
           {audioError && <small role="alert">Audio unavailable. Try again.</small>}
-          <h2>{spoken(card.de)}</h2>
+          <h2>{reverse && !flipped ? <span className="spoken" lang="en">{card.en}</span> : spoken(card.de)}</h2>
           {flipped && <p>{card.en}</p>}
-          <div className={'example' + (example.line_de?.length > 160 ? ' long' : '')}>
+          {(flipped || !reverse) && <div className={'example' + (example.line_de?.length > 160 ? ' long' : '')}>
             {example.line_de ? <>
               <span>{spoken(example.line_de, flipped ? colored(example.line_de, pairs, 'de') : undefined)}</span>
               {flipped && <small lang="en">{colored(example.line_en, pairs, 'en')}</small>}
-            </> : <>
+            </> : canCreate && <>
               <button className="create-line" onClick={createLine} disabled={loading || creating}>
                 {loading || creating ? 'Creating line…' : 'Create line'}
               </button>
               {failed && <small role="alert">Line unavailable. Try again later.</small>}
             </>}
-          </div>
+          </div>}
         </div>
         <Steps stage={card.stage} learned={learned}/>
         <button className="card-surface" aria-label={flipped ? 'Swipe left for missed or right for correct' : 'Flip card'} disabled={busy}
@@ -166,6 +168,6 @@ export default function SwipeCard({ card, next, nextDue, due, learned, busy, onS
       </article>
     </div>
     <div className="gesture" aria-live="polite">{busy ? 'Saving review…' : flipped ?
-      <><span>✕ Swipe left · Missed</span><span>Correct · Swipe right ✓</span></> : 'Tap the card to flip, tap the German to listen'}</div>
+      <><span>✕ Swipe left · Missed</span><span>Correct · Swipe right ✓</span></> : reverse ? 'Tap the card to see the German' : 'Tap the card to flip, tap the German to listen'}</div>
   </section>;
 }

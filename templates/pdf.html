@@ -829,8 +829,9 @@
             line-clamp: 2;
         }
     </style>
-    <link rel="stylesheet" href="/static/css/app-theme.css?v=1">
+    <link rel="stylesheet" href="/static/css/app-theme.css?v=3">
     <script defer src="/static/js/app-shell.js?v=2"></script>
+    <script src="/static/js/dialogs.js?v=1"></script>
 </head>
 
 <body class="ui-app ui-page-pdf">
@@ -873,10 +874,11 @@
                 </button>
                 <div class="page-title" id="pdfPageTitle">PDFs</div>
             </div>
-            <button class="icon-button" id="uploadPdfBtn" type="button">
+            <button class="icon-button" id="uploadPdfBtn" type="button" aria-label="Upload PDFs">
                 <span class="material-symbols-outlined" aria-hidden="true">add</span>
             </button>
         </div>
+        <p class="ui-load-error" id="pdfLoadError" role="alert" hidden>Your PDFs could not be refreshed. <button type="button" onclick="location.reload()">Try again</button></p>
         <div class="deck-grid pdf-root-grid" id="pdfRootFolderGrid"></div>
         <div class="deck-grid" id="pdfList"></div>
     </main>
@@ -902,7 +904,7 @@
             <p>When selecting multiple PDFs, each uses its filename without .pdf as its title.</p>
             <p id="uploadPdfStatus" class="modal__status" role="status" aria-live="polite"></p>
             <div class="modal__actions">
-                <button class="btn btn--upload-primary" id="uploadPdfSaveBtn" type="button">
+                <button class="btn btn--primary btn--upload-primary" id="uploadPdfSaveBtn" type="button">
                     Upload PDF
                     <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
                 </button>
@@ -1054,13 +1056,6 @@
                     pdfPageTitleEl.textContent = 'PDFs';
                 }
             }
-            if (pdfRootFolderGrid) {
-                if (isFolderView) {
-                    pdfRootFolderGrid.style.display = 'none';
-                } else {
-                    pdfRootFolderGrid.style.display = 'grid';
-                }
-            }
         }
 
         let pendingPdfFiles = [];
@@ -1108,7 +1103,7 @@
 
         if (pdfBackBtn) {
             pdfBackBtn.addEventListener('click', () => {
-                navigateToFolder('');
+                navigateToFolder(folderItems.find(f => f.name === selectedFolder)?.parent || '');
             });
         }
         if (uploadPdfBtn) uploadPdfBtn.addEventListener('click', openUploadModal);
@@ -1161,8 +1156,14 @@
                     throw new Error('Cannot read this file. Download it to your phone, then choose it again.');
                 }
                 if (!bytes.byteLength) throw new Error('This PDF is empty');
+                const pdfName = (useCustomName && name) || file.name.replace(/\.pdf$/i, '');
+                const plain = value => String(value).toLowerCase().replace(/[\s_]+/g, ' ').trim();
+                if (pdfItems.some(item => plain(item.name) === plain(pdfName))
+                    && !await ui.ask({ title: `Replace "${pdfName}"?`, text: 'You already have a PDF with this name. Uploading replaces it.', action: 'Replace', danger: true })) {
+                    throw new Error('You already have a PDF with this name. Choose another name');
+                }
                 const form = new FormData();
-                form.append('name', (useCustomName && name) || file.name.replace(/\.pdf$/i, ''));
+                form.append('name', pdfName);
                 if (selectedFolder) form.append('folder', selectedFolder);
                 // Detach the upload from Android/cloud-provider file handles.
                 // The visible title stays in the name field, including Unicode characters.
@@ -1286,16 +1287,16 @@
             const parentSelect = document.getElementById('createPdfFolderParentSelect');
             if (parentSelect) {
                 parentSelect.innerHTML = '<option value="">None (Top Level)</option>';
-                if (window.folderItems) {
-                    window.folderItems.forEach(f => {
+                if (folderItems) {
+                    folderItems.filter(f => f.name !== 'Uncategorized').forEach(f => {
                         const opt = document.createElement('option');
                         opt.value = f.name;
                         opt.textContent = f.name;
                         parentSelect.appendChild(opt);
                     });
                 }
-                if (window.selectedFolder) {
-                    parentSelect.value = window.selectedFolder;
+                if (selectedFolder) {
+                    parentSelect.value = selectedFolder;
                 }
             }
             
@@ -1366,19 +1367,19 @@
                 });
                 const out = await resp.json().catch(() => ({}));
                 if (!resp.ok || !out.ok) {
-                    alert(out.detail || 'Rename failed');
+                    ui.fail('Rename failed', out.detail);
                     return;
                 }
                 if (selectedFolder === old) {
-                    selectedFolder = next;
+                    selectedFolder = out.new_name || next;
                     const params = new URLSearchParams(window.location.search);
-                    params.set('folder', next);
+                    params.set('folder', selectedFolder);
                     window.history.replaceState(null, '', `/pdf?${params.toString()}`);
                     updatePdfHeader();
                 }
                 await Promise.all([loadFolders(), loadPdfs()]);
             } catch (e) {
-                alert(String(e && e.message ? e.message : e || 'Rename failed'));
+                ui.fail('Rename failed', e);
             }
         }
 
@@ -1386,10 +1387,10 @@
             const safe = (name || '').trim();
             if (!safe) return;
             if (safe === 'Uncategorized') {
-                alert('Cannot delete Uncategorized');
+                ui.fail('This folder cannot be deleted', 'Uncategorized holds the PDFs that are in no folder.');
                 return;
             }
-            const ok = confirm(`Delete folder "${safe}"? PDFs inside will move to Uncategorized.`);
+            const ok = await ui.ask({ title: `Delete the folder "${safe}"?`, text: 'Its PDFs move to Uncategorized. No PDF is deleted.', action: 'Delete folder', danger: true });
             if (!ok) return;
             try {
                 const resp = await fetch('/pdf/folder/delete', {
@@ -1403,7 +1404,7 @@
                 });
                 const out = await resp.json().catch(() => ({}));
                 if (!resp.ok || !out.ok) {
-                    alert(out.detail || 'Delete failed');
+                    ui.fail('Delete failed', out.detail);
                     return;
                 }
                 if (selectedFolder === safe) {
@@ -1412,16 +1413,16 @@
                 }
                 await Promise.all([loadFolders(), loadPdfs()]);
             } catch (e) {
-                alert(String(e && e.message ? e.message : e || 'Delete failed'));
+                ui.fail('Delete failed', e);
             }
         }
 
         async function doMovePdfFolder(name) {
             const src = (name || '').trim();
             if (!src) return;
-            const target = prompt('Move all PDFs from this folder to (empty for Uncategorized)', '');
-            if (target === null) return;
-            const trimmed = (target || '').trim();
+            const names = folderItems.map(f => f.name).filter(n => n !== src);
+            const trimmed = await ui.ask({ title: `Move all PDFs from "${src}" to`, action: 'Move PDFs', options: names });
+            if (trimmed === null) return;
             try {
                 const resp = await fetch('/pdf/folder/move', {
                     method: 'POST',
@@ -1430,17 +1431,17 @@
                     },
                     body: JSON.stringify({
                         source: src,
-                        target: trimmed || null
+                        target: trimmed === 'Uncategorized' ? null : trimmed
                     })
                 });
                 const out = await resp.json().catch(() => ({}));
                 if (!resp.ok || !out.ok) {
-                    alert(out.detail || 'Move failed');
+                    ui.fail('Move failed', out.detail);
                     return;
                 }
                 await Promise.all([loadFolders(), loadPdfs()]);
             } catch (e) {
-                alert(String(e && e.message ? e.message : e || 'Move failed'));
+                ui.fail('Move failed', e);
             }
         }
 
@@ -1622,15 +1623,20 @@
             });
         }
 
+        function openWithKeyboard(tile, label) {
+            tile.tabIndex = 0;
+            tile.setAttribute('role', 'group');
+            tile.setAttribute('aria-label', label);
+            tile.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' && e.target === tile) tile.click();
+            });
+        }
+
         function buildRootFolderGrid() {
             if (!pdfRootFolderGrid) return;
             pdfRootFolderGrid.innerHTML = '';
             const allFolders = Array.isArray(folderItems) ? folderItems.slice() : [];
-            const roots = allFolders.filter(f => !f.parent);
-            if (!roots.length) {
-                pdfRootFolderGrid.style.display = selectedFolder ? 'none' : 'grid';
-                return;
-            }
+            const roots = allFolders.filter(f => (f.parent || '') === selectedFolder);
             const pdfCounts = {};
             pdfItems.forEach(p => {
                 const f = p.folder || 'Uncategorized';
@@ -1645,7 +1651,7 @@
                 });
                 return total;
             }
-            pdfRootFolderGrid.style.display = selectedFolder ? 'none' : 'grid';
+            pdfRootFolderGrid.style.display = selectedFolder === 'Uncategorized' ? 'none' : 'grid';
             roots.forEach((f, i) => {
                 const tile = document.createElement('div');
                 tile.className = 'deck-tile tile-enter pdf-folder-tile';
@@ -1678,10 +1684,10 @@
                     const renameBtn = document.createElement('button');
                     renameBtn.type = 'button';
                     renameBtn.textContent = 'Rename folder';
-                    renameBtn.addEventListener('click', (e) => {
+                    renameBtn.addEventListener('click', async (e) => {
                         e.stopPropagation();
                         menu.classList.remove('is-open');
-                        const next = prompt('New folder name', f.name);
+                        const next = await ui.ask({ title: 'Rename folder', action: 'Save', value: f.name });
                         if (next === null) return;
                         doRenamePdfFolder(f.name, next);
                     });
@@ -1726,18 +1732,16 @@
                     if (e.target.closest('.kebab-btn') || e.target.closest('.kebab-menu')) return;
                     navigateToFolder(f.name);
                 });
+                openWithKeyboard(tile, `Open folder ${f.name}`);
                 pdfRootFolderGrid.appendChild(tile);
             });
-            const createTile = document.createElement('div');
+            const createTile = document.createElement('button');
+            createTile.type = 'button';
             createTile.className = 'deck-tile tile-enter create-tile';
             createTile.style.animationDelay = `${roots.length * 40}ms`;
-            const plus = document.createElement('div');
-            plus.className = 'create-tile__icon';
-            plus.textContent = '+';
-            createTile.appendChild(plus);
-            createTile.addEventListener('click', () => {
-                openCreateFolderModal();
-            });
+            createTile.innerHTML = '<span class="material-symbols-outlined" aria-hidden="true">create_new_folder</span>';
+            createTile.append('New folder');
+            createTile.addEventListener('click', openCreateFolderModal);
             pdfRootFolderGrid.appendChild(createTile);
         }
 
@@ -1888,14 +1892,16 @@
                 if (pdfListEl) pdfListEl.style.display = 'none';
                 return;
             }
-            if (!Array.isArray(pdfItems) || !pdfItems.length) {
-                if (pdfListEl) pdfListEl.style.display = 'none';
-                return;
-            }
             if (pdfListEl) pdfListEl.style.display = 'grid';
             let base = pdfItems.slice();
             if (selectedFolder) {
                 base = base.filter(p => (p.folder || 'Uncategorized') === selectedFolder);
+            }
+            if (!base.length) {
+                const empty = document.createElement('p');
+                empty.className = 'ui-empty';
+                empty.textContent = 'No PDFs in this folder yet. Use the + button to upload one.';
+                pdfListEl.appendChild(empty);
             }
             const scope = selectedFolder || 'root';
             base.forEach((p, i) => {
@@ -1954,7 +1960,7 @@
                     e.stopPropagation();
                     menu.classList.remove('is-open');
                     tile.classList.remove('menu-open');
-                    const ok = confirm(`Delete PDF "${p.name}"?`);
+                    const ok = await ui.ask({ title: `Delete "${displayName}"?`, text: 'The PDF is deleted for good.', action: 'Delete PDF', danger: true });
                     if (!ok) return;
                     try {
                         const resp = await fetch('/pdf/delete', {
@@ -1968,12 +1974,12 @@
                         });
                         const out = await resp.json().catch(() => ({}));
                         if (!resp.ok || !out.ok) {
-                            alert(out.detail || 'Delete failed');
+                            ui.fail('Delete failed', out.detail);
                             return;
                         }
                         await loadPdfs();
                     } catch (err) {
-                        alert(String(err && err.message ? err.message : err || 'Delete failed'));
+                        ui.fail('Delete failed', err);
                     }
                 });
                 const replaceBtn = document.createElement('button');
@@ -1997,7 +2003,7 @@
                         if (!resp.ok || !out.ok) throw new Error(out.detail || 'Replace failed');
                         await loadPdfs();
                     } catch (err) {
-                        alert(String(err && err.message ? err.message : err || 'Replace failed'));
+                        ui.fail('Replace failed', err);
                     } finally {
                         hideLoader();
                         replaceInput.value = '';
@@ -2052,9 +2058,14 @@
                 attachPdfDnD(tile, p.name, scope);
             });
         }
+        function showLoadError() {
+            document.getElementById('pdfLoadError').hidden = false;
+        }
+
         async function loadPdfs(skipRender) {
             try {
                 const resp = await fetch('/pdfs');
+                if (!resp.ok) throw new Error();
                 const data = await resp.json().catch(() => []);
                 const fresh = Array.isArray(data) ? data : [];
                 const freshJson = JSON.stringify(fresh);
@@ -2065,11 +2076,12 @@
                     renderPdfList();
                     buildRootFolderGrid();
                 }
-            } catch (e) { }
+            } catch (e) { showLoadError(); }
         }
         async function loadFolders(skipRender) {
             try {
                 const resp = await fetch('/pdf/folders');
+                if (!resp.ok) throw new Error();
                 const data = await resp.json().catch(() => ({
                     folders: []
                 }));
@@ -2081,7 +2093,7 @@
                 if (!skipRender && freshJson !== oldJson) {
                     buildRootFolderGrid();
                 }
-            } catch (e) { }
+            } catch (e) { showLoadError(); }
         }
 
         async function doMovePdf() {

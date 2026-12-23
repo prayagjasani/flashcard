@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, BackgroundTasks
 from models import VideoCreate
-from services.storage import r2_client, R2_BUCKET_NAME
+from services.storage import load_json, r2_client, R2_BUCKET_NAME
 from services.ai import _generate
 
 router = APIRouter()
@@ -20,11 +20,7 @@ VIDEOS_INDEX_KEY = "videos/index.json"
 def _get_index() -> list[dict]:
     if not r2_client or not R2_BUCKET_NAME:
         return []
-    try:
-        obj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=VIDEOS_INDEX_KEY)
-        return json.loads(obj["Body"].read().decode("utf-8"))
-    except Exception:
-        return []
+    return load_json(r2_client, R2_BUCKET_NAME, VIDEOS_INDEX_KEY, [])
 
 
 def _save_index(index: list[dict]):

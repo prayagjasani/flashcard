@@ -34,7 +34,7 @@ The app has no flashcard folder management routes.
 
 ## Books
 
-Books are in beta. The screen is at /books and has no navigation button.
+Books are in beta. The screen is at /books, linked from the home screen.
 Books are PDF files of up to 50 MB in R2. Adding the first book creates the
 tables fc_books, fc_book_pages and fc_book_words. Only the open page and the one
 after it are prepared, using GEMINI_API_KEY; scanned pages are transcribed first.

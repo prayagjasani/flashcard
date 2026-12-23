@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { request } from './library';
+import { deckTitle, request } from './library';
 import { DeckDialog } from './dialogs';
 import { Icon } from './ui';
 import './words.css';
@@ -59,14 +59,14 @@ function Words({ data }) {
 function Decks({ decks }) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(null);
-  const matches = decks.filter(d => d.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const matches = decks.filter(d => (d.name + ' ' + deckTitle(d.name)).toLowerCase().includes(query.trim().toLowerCase()));
   return <section aria-label="Decks">
     <a className="primary add-deck" href="/create"><Icon name="plus"/>Add deck</a>
     {decks.length > 0 && <Search label="Find a deck" value={query} onChange={setQuery}/>}
     {!matches.length && <p className="empty">{decks.length ? 'No matching decks.' : 'No decks yet.'}</p>}
     <ul className="deck-list">{matches.map(d => <li key={d.name}>
-      <button className="deck-open" onClick={() => setSelected(d.name)}><Icon name="cards"/><span>{d.name}</span></button>
-      <a className="deck-edit" href={'/edit?deck=' + encodeURIComponent(d.name)} aria-label={'Edit ' + d.name}><Icon name="edit"/></a>
+      <button className="deck-open" onClick={() => setSelected(d.name)}><Icon name="cards"/><span>{deckTitle(d.name)}{d.count !== undefined && <small>{d.count} {d.count === 1 ? 'card' : 'cards'}</small>}</span></button>
+      <a className="deck-edit" href={'/edit?deck=' + encodeURIComponent(d.name)} aria-label={'Edit ' + deckTitle(d.name)}><Icon name="edit"/></a>
     </li>)}</ul>
     {selected && <DeckDialog deck={selected} onClose={() => setSelected(null)}/>}
   </section>;

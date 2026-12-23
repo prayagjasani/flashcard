@@ -31,28 +31,31 @@ def serve_react_asset(filename: str):
                 return FileResponse(current, headers={'Cache-Control': 'no-cache'})
     return Response(status_code=404)
 
-@router.get("/")
-def read_root(mode: str = '', deck: str = ''):
-    # Existing links open the established flashcard engine using these parameters.
-    if not mode and not deck and REACT_INDEX.is_file():
+def react_or(template):
+    """Serve the React app, or the original page if it has not been built."""
+    if REACT_INDEX.is_file():
         return FileResponse(REACT_INDEX, headers={'Cache-Control': 'no-cache'})
-    return FileResponse('templates/index.html')
+    return FileResponse(template)
+
+@router.get("/")
+def read_root():
+    return react_or('templates/index.html')
 
 @router.get("/learn")
 def learn_screen():
-    return FileResponse('templates/hi.html')
+    return react_or('templates/hi.html')
 
 @router.get("/match")
 def match_screen():
-    return FileResponse('templates/match.html')
+    return react_or('templates/match.html')
 
 @router.get("/spelling")
 def spelling_screen():
-    return FileResponse('templates/spelling.html')
+    return react_or('templates/spelling.html')
 
 @router.get("/line")
 def line_screen():
-    return FileResponse('templates/line.html')
+    return react_or('templates/line.html')
 
 @router.get("/video")
 def video_screen():
@@ -70,13 +73,11 @@ def folder_screen():
 @router.get("/books")
 @router.get("/streaks")
 def react_screen():
-    if REACT_INDEX.is_file():
-        return FileResponse(REACT_INDEX, headers={'Cache-Control': 'no-cache'})
-    return FileResponse('templates/index.html')
+    return react_or('templates/index.html')
 
 @router.get("/edit")
 def edit_screen():
-    return FileResponse('templates/edit.html')
+    return react_or('templates/edit.html')
 
 @router.get("/pdf")
 def pdf_screen():
@@ -84,7 +85,7 @@ def pdf_screen():
 
 @router.get("/create")
 def create_screen():
-    return FileResponse('templates/create.html')
+    return react_or('templates/create.html')
 
 @router.head("/")
 def head_root():

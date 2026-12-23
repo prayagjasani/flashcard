@@ -1,46 +1,48 @@
 /* Books: big type for reading, big targets for tapping. */
-.review.books { width:min(760px,91%); }
-.ui-app .books h1 { font-size:clamp(30px,6vw,42px); min-width:0; overflow-wrap:anywhere; }
-.ui-app .books .add-book,.ui-app .books .next-page { width:100%; min-height:62px; margin-bottom:22px; font-size:20px; }
+.review.books { width:min(700px,calc(100% - 32px)); }
+.ui-app .books h1 { font-size:34px; min-width:0; overflow-wrap:anywhere; }
+.ui-app .books .add-book,.ui-app .books .next-page { width:100%; margin-bottom:20px; }
 .ui-app .books .next-page { margin:26px 0 0; }
-.books .empty { font-size:20px; line-height:1.5; }
-.shelf { list-style:none; display:grid; gap:14px; margin:0; padding:0; }
-.shelf li { display:flex; border:2px solid #dfe5dc; border-radius:22px; background:white; }
-.ui-app .book-open { flex:1; min-width:0; min-height:88px; display:flex; align-items:center; gap:16px; padding:14px 18px; border:0; border-radius:20px; background:none; text-align:left; color:inherit; }
-.book-open svg { width:34px; height:34px; color:#e0533d; }
+.books .empty { font-size:17px; }
+.shelf { list-style:none; margin:0; padding:0; border-radius:20px; background:var(--ui-paper); overflow:hidden; }
+.shelf li { display:flex; }
+.ui-app .book-open { flex:1; min-width:0; min-height:72px; display:flex; align-items:center; gap:14px; padding:12px 16px; border:0; border-radius:0; background:none; text-align:left; color:inherit; }
+.book-open svg { width:34px; height:34px; color:var(--ui-red); }
 .book-open span { min-width:0; overflow-wrap:anywhere; }
-.books .book-open strong { font-size:21px; line-height:1.3; }
-.books .book-open small { font-size:17px; }
-.ui-app .book-remove { flex:none; width:66px; display:grid; place-items:center; border:0; border-left:2px solid #ecefec; border-radius:0 20px 20px 0; background:none; color:#8a4238; }
-.book-remove svg { width:24px; height:24px; }
+.books .book-open strong { font-size:17px; line-height:1.3; }
+.books .book-open small { margin-top:2px; font-size:15px; font-weight:400; }
+.ui-app .book-remove { flex:none; width:56px; display:grid; place-items:center; border:0; border-radius:0; background:none; color:var(--ui-red-ink); }
+.book-remove svg { width:21px; height:21px; }
 .books .book-header { gap:14px; margin-bottom:14px; }
-.ui-app .books .book-header h1 { font-size:clamp(23px,5vw,32px); }
+.ui-app .books .book-header h1 { font-size:clamp(20px,5vw,28px); }
 .books .book-header .secondary { width:50px; min-height:50px; padding:0; flex:none; }
 .page-picker { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:22px; }
 .page-picker .secondary { width:60px; min-height:54px; padding:0; }
 .page-picker svg,.book-header svg { width:26px; height:26px; stroke-width:2.4; }
-.page-picker label { font-size:20px; font-weight:800; }
-.ui-app.ui-app .page-picker input { width:76px; padding:9px 6px; text-align:center; font-size:20px; font-weight:800; }
-.books .lead { margin:0 0 12px; font-size:20px; text-align:center; color:#626a60; }
-.page-progress { height:16px; max-width:490px; margin:0 auto; border-radius:20px; background:#e8ece6; overflow:hidden; }
-.page-progress i { display:block; height:100%; border-radius:20px; background:#58cc02; transition:width .25s ease; }
-.books .page-count { margin:9px 0 18px; text-align:center; font-size:18px; font-weight:750; color:#626a60; }
+.page-picker label { font-size:17px; font-weight:600; }
+.ui-app.ui-app .page-picker input { width:76px; padding:9px 6px; text-align:center; font-size:20px; font-weight:600; }
+.books .lead { margin:0 0 12px; font-size:17px; text-align:center; color:var(--ui-muted); }
+.page-progress { height:6px; max-width:490px; margin:0 auto; border-radius:20px; background:var(--ui-fill); overflow:hidden; }
+.page-progress i { display:block; height:100%; border-radius:20px; background:var(--ui-green); transition:width .25s ease; }
+.books .page-count { margin:9px 0 18px; text-align:center; font-size:15px; color:var(--ui-muted); }
 .preparing { padding:44px 0; text-align:center; }
-.preparing svg { width:74px; height:74px; color:#e0533d; animation:preparing 1.6s ease-in-out infinite; }
+.preparing svg { width:74px; height:74px; color:var(--ui-red); animation:preparing 1.6s ease-in-out infinite; }
 .ui-app .preparing h2 { font-size:27px; margin:16px 0 8px; }
-.preparing p { font-size:19px; color:#626a60; }
+.preparing p { font-size:19px; color:var(--ui-muted); }
 @keyframes preparing { 50% { transform:translateY(-10px) rotate(-5deg); } }
-.review.books .lists button { min-height:52px; font-size:18px; }
-.page-text { padding:24px 24px 10px; border:2px solid #e8e2d4; border-radius:24px; background:#fffdf7; font-size:clamp(22px,5.4vw,26px); line-height:1.65; color:#2b2f2b; overflow-wrap:anywhere; }
+.review.books .lists button { min-height:40px; font-size:15px; }
+.page-text { padding:24px 24px 10px; border-radius:20px; background:var(--ui-paper); font-size:clamp(20px,5.2vw,24px); line-height:1.65; color:var(--ui-ink); overflow-wrap:anywhere; }
 .page-text p { margin:0 0 .9em; }
-.page-text .picked { background:#fff3c4; }
+.page-text .picked { background:rgba(255,204,0,.2); }
 .page-text .word { cursor:pointer; border-radius:6px; }
-.page-text .word:hover { background:#e9f7fe; }
-.page-text .word.current { background:#ffd84d; }
-.page-picture { display:block; width:100%; border:2px solid #dfe5dc; border-radius:14px; }
-.meaning { position:sticky; bottom:calc(var(--ui-nav-height) + 12px); margin-top:16px; padding:18px 20px; border:2px solid #b9e4fa; border-radius:22px; background:white; box-shadow:0 10px 34px #1b30402e; }
-.ui-app.ui-app .meaning h2 { font-size:24px; margin:0 44px 6px 0; overflow-wrap:anywhere; }
-.meaning p { margin:0 0 12px; font-size:19px; line-height:1.45; color:#565d55; }
+.page-text .word:hover { background:var(--ui-blue-soft); }
+.page-text .word.current { background:rgba(255,204,0,.65); }
+.page-picture { display:block; width:100%; border:0; border-radius:14px; }
+.meaning { position:sticky; bottom:calc(var(--ui-nav-height) + 12px); margin-top:16px; padding:18px 20px; border-radius:22px; background:var(--ui-card); box-shadow:0 10px 34px rgba(0,0,0,.18); }
+.ui-app.ui-app .meaning h2 { font-size:22px; margin:0 44px 6px 0; overflow-wrap:anywhere; }
+.meaning p { margin:0 0 12px; font-size:19px; line-height:1.45; color:var(--ui-muted); }
 .meaning .secondary { width:100%; font-size:18px; min-height:52px; }
-.ui-app .meaning-close { position:absolute; top:8px; right:8px; width:44px; height:44px; border:0; background:none; font-size:28px; color:#707870; }
+.ui-app .meaning-close { position:absolute; top:8px; right:8px; width:44px; height:44px; border:0; background:none; font-size:28px; color:var(--ui-muted); }
 @media(prefers-reduced-motion:reduce) { .preparing svg,.page-progress i { animation:none; transition:none; } }
+
+.shelf li + li > * { border-top:.5px solid var(--ui-line) !important; }

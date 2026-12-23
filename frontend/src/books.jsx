@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import SwipeCard from './SwipeCard';
-import { audioSource, preloadAudio } from './audio';
+import { preloadAudio, useSpeaker } from './audio';
 import { request } from './library';
 import { clearSession } from './session';
 import { Icon, Modal } from './ui';
@@ -14,19 +14,6 @@ const json = (method, body) => ({ method, headers: { 'Content-Type': 'applicatio
 function readPlace() {
   const match = location.hash.match(/^#(\d+)\/(\d+)$/);
   return match && { book: Number(match[1]), page: Number(match[2]) };
-}
-
-function useSpeaker() {
-  const player = useRef(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => () => player.current?.pause(), []);
-  function stop() { player.current?.pause(); setFailed(false); }
-  function speak(text) {
-    stop();
-    const current = player.current = new Audio(audioSource(text));
-    current.play().catch(() => { if (player.current === current) setFailed(true); });
-  }
-  return { speak, stop, failed };
 }
 
 function Shelf({ onOpen }) {

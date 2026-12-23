@@ -71,7 +71,7 @@ def _rebuild_stories_index_internal():
                         name = parts[-2]
                         story_keys.append({"key": key, "deck": name, "last_modified": last_modified})
                 # Old structure: stories/{deck}.json
-                elif key.endswith(".json") and "/audio/" not in key:
+                elif key.endswith(".json") and "/audio/" not in key and key != stories_index_key():
                     parts = key.split("/")
                     if len(parts) == 3:
                         name = parts[-1].replace(".json", "")
@@ -122,7 +122,7 @@ def _rebuild_stories_index_internal():
              
         return stories
     except Exception:
-        return []
+        raise HTTPException(status_code=503, detail="Your stories could not be read. Try again.")
 
 @router.post("/stories/rebuild-index")
 def rebuild_stories_index():

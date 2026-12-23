@@ -4,7 +4,9 @@ import logging
 import threading
 import boto3
 from botocore.config import Config
+from botocore.exceptions import ClientError
 from dotenv import load_dotenv
+from fastapi import HTTPException
 from utils import safe_deck_name
 
 # Logger for storage operations
@@ -74,6 +76,22 @@ def story_audio_prefix(deck: str) -> str:
 # -----------------
 import json
 
+def load_json(client, bucket: str, key: str, default):
+    """Read a stored list or object. Only a missing file counts as empty.
+
+    Callers change the result and write it back, so treating a failed read as
+    empty would replace the whole library with a single entry.
+    """
+    try:
+        value = json.loads(client.get_object(Bucket=bucket, Key=key)["Body"].read().decode("utf-8"))
+    except Exception as e:
+        if isinstance(e, ClientError) and e.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
+            return default
+        logger.error(f"Could not read {key}: {e}")
+        raise HTTPException(503, "Your library could not be read. Nothing was changed. Try again.")
+    return value if isinstance(value, type(default)) else default
+
+
 # Lock for stories index operations to prevent race conditions
 _stories_index_lock = threading.Lock()
 
@@ -84,11 +102,7 @@ def stories_index_key() -> str:
 def get_stories_index():
     if not r2_client or not R2_BUCKET_NAME:
         return []
-    try:
-        obj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=stories_index_key())
-        return json.loads(obj["Body"].read().decode("utf-8"))
-    except Exception:
-        return []
+    return load_json(r2_client, R2_BUCKET_NAME, stories_index_key(), [])
 
 def update_stories_index(new_story_meta: dict):
     """Update the stories index with new story metadata (thread-safe)."""
@@ -97,7 +111,11 @@ def update_stories_index(new_story_meta: dict):
     
     # Use lock to prevent concurrent read-modify-write race conditions
     with _stories_index_lock:
-        current = get_stories_index()
+        try:
+            current = get_stories_index()
+        except HTTPException:
+            # The story itself is saved. Leave the index alone rather than overwrite it.
+            return
         
         # Remove existing entry if any (by deck name which is unique ID here)
         filtered = [s for s in current if s.get("deck") != new_story_meta.get("deck")]

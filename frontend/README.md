@@ -1,13 +1,21 @@
 # React frontend
 
-The home and folder library are React components. FastAPI still owns all APIs
-and serves the built frontend. Study modes, the deck editor, PDF, video, and
-story screens currently use their existing HTML/JavaScript implementations.
+The home, library, study modes, deck editor, books and streaks are React
+components. FastAPI still owns all APIs and serves the built frontend. PDF,
+video, and story screens use HTML/JavaScript templates.
 
-Every screen shares the same learning-app design system:
+- `src/practice.jsx`: Flashcards, Word list, Spelling, Match, and Example lines.
+- `src/editor.jsx`: new decks and the deck editor. The list changes only after
+  the server has saved it. Each save sends the cards it started from, and the
+  server refuses it if the deck was changed somewhere else in the meantime.
+- `src/Summary.jsx`: the end of every session.
+
+Every screen shares the same iOS-style design (system font, large titles, grouped
+lists, sheets, tab bar) in the green colour theme, light mode only:
 
 - `static/css/app-theme.css`: colours, type, cards, buttons, forms, and responsive layout.
 - `static/js/app-shell.js`: common navigation and accessible session progress.
+- `static/js/dialogs.js`: confirmations and messages of the HTML screens.
 - `frontend/legacy-tailwind.config.cjs`: compiled utility styles for the older screens.
 
 The build also copies Nunito and Material Symbols into `static/fonts/`, with
@@ -40,8 +48,8 @@ proxied to Python. Following a library link opens the latest production build;
 return to the Vite URL for live editing.
 
 The Python routes fall back to the original templates if the React build is
-missing. Links such as `/?mode=flash&deck=...` continue to open the existing
-study engine, including its multi-deck control.
+missing. Links such as `/?mode=flash&deck=...` keep working and accept several
+`deck` values.
 
 ## Verification
 

@@ -295,16 +295,19 @@
         }
 
         .story-item__level {
+            display: inline-block;
+            margin-right: 8px;
+            padding: 0 8px;
+            border-radius: 8px;
+            background: #ddf4ff;
+            color: #087caf;
+            font-weight: 800;
+        }
+
+        .story-item__menu {
             position: absolute;
-            top: 4px;
-            right: 4px;
-            color: #acacac;
-            border-radius: 6px;
-            padding: 2px 3px;
-            font-size: 0.6rem;
-            font-weight: 600;
-            letter-spacing: 0.02em;
-            white-space: nowrap;
+            top: 12px;
+            right: 10px;
         }
 
         /* Delete popup */
@@ -544,9 +547,9 @@
         }
 
         .story-header {
-            background: linear-gradient(145deg, #60a5fa 0%, #3b82f6 100%);
+            background: #f0fbdc;
+            border-bottom: 0;
             padding: 24px;
-            color: white;
         }
 
         .story-header-top {
@@ -576,7 +579,7 @@
         }
 
         .story-level-badge {
-            background: rgba(15, 23, 42, 0.22);
+            background: white;
             border-radius: 999px;
             padding: 4px 12px;
             font-size: 0.75rem;
@@ -991,21 +994,22 @@
             transform: translate(-50%, -100%) translateY(0);
         }
     </style>
-    <link rel="stylesheet" href="/static/css/app-theme.css?v=1">
+    <link rel="stylesheet" href="/static/css/app-theme.css?v=3">
     <script defer src="/static/js/app-shell.js?v=2"></script>
+    <script src="/static/js/dialogs.js?v=1"></script>
 </head>
 
 <body class="ui-app ui-page-story">
     <study-navigation page="story"></study-navigation>
     <header class="site-header">
         <div class="header__inner">
-            <button class="back-btn" id="backBtn">
+            <button class="back-btn" id="backBtn" type="button" aria-label="Back">
                 <span class="material-symbols-outlined">arrow_back</span>
             </button>
 
             <span class="header-title" id="headerTitle">Stories</span>
             <div class="story-list-header">
-                <button class="create-story-btn" id="createStoryBtn">+</button>
+                <button class="create-story-btn" id="createStoryBtn" type="button" aria-label="Create a story">+</button>
             </div>
 
             <div class="progress-container" id="progressContainer" style="display: none;">
@@ -1042,10 +1046,10 @@
         <!-- Story list -->
         <div id="storyListView" style="display: none;">
             <div class="ui-story-tools">
-                <span style="font-size:0.9rem; color: var(--muted);">Stories</span>
+                <span style="font-size:0.9rem; color: var(--muted);">Read a story and tap any word for its meaning.</span>
                 <div style="display:flex; gap: 8px;">
                     <button id="youtubeLinkBtn"
-                        style="display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:999px; border:1px solid var(--card-border); background:var(--card-bg); font-size:0.8rem; cursor:pointer; font-family:inherit; color:var(--muted);">
+                        class="srt-upload-btn" type="button">
                         <span class="material-symbols-outlined" style="font-size:16px;">play_circle</span>
                         <span style="white-space:nowrap;">YouTube</span>
                     </button>
@@ -1056,6 +1060,7 @@
                     </label>
                 </div>
             </div>
+            <p class="ui-load-error" id="storyLoadError" role="alert" hidden>Your stories could not be refreshed. <button type="button" onclick="location.reload()">Try again</button></p>
             <div id="storyList"></div>
         </div>
 
@@ -1082,7 +1087,7 @@
         <!-- Completed -->
         <div id="completedState" style="display: none;">
             <div class="completed-card">
-                <div class="completed-emoji">≡ƒÄë</div>
+                <div class="completed-emoji">🎉</div>
                 <h2 class="completed-title">Story Complete!</h2>
                 <p class="completed-subtitle">Great job reading the story!</p>
                 <button class="continue-btn" id="restartBtn">Read Again</button>
@@ -1127,16 +1132,13 @@
             </div>
             <div style="padding: 20px;">
                 <!-- Tabs -->
-                <div style="display:flex; gap:8px; margin-bottom:16px;">
+                <div class="segments">
                     <button id="tabAI" onclick="switchCreateTab('ai')"
-                        style="flex:1; padding:8px; border-radius:10px; border:2px solid var(--accent); background:var(--accent); color:#fff; font-family:inherit; font-weight:600; cursor:pointer; font-size:0.85rem;">≡ƒñû
-                        AI Story</button>
+                        class="segment">AI story</button>
                     <button id="tabText" onclick="switchCreateTab('text')"
-                        style="flex:1; padding:8px; border-radius:10px; border:2px solid var(--card-border); background:var(--card-bg); color:var(--text); font-family:inherit; font-weight:600; cursor:pointer; font-size:0.85rem;">≡ƒôä
-                        Paste Text</button>
+                        class="segment">Paste text</button>
                     <button id="tabYT" onclick="switchCreateTab('yt')"
-                        style="flex:1; padding:8px; border-radius:10px; border:2px solid var(--card-border); background:var(--card-bg); color:var(--text); font-family:inherit; font-weight:600; cursor:pointer; font-size:0.85rem;">Γû╢
-                        YouTube</button>
+                        class="segment">YouTube</button>
                 </div>
 
                 <!-- Tab: AI -->
@@ -1144,7 +1146,7 @@
                     <p style="color: var(--muted); font-size: 0.9rem; margin: 0 0 16px 0;">What kind of story would you
                         like to read?</p>
                     <input type="text" id="storyTopicInput"
-                        placeholder="e.g., a trip to the airport, ordering food at a caf├⌐..."
+                        placeholder="e.g., a trip to the airport, ordering food at a café..."
                         style="width: 100%; padding: 14px 16px; border: 1px solid var(--card-border); border-radius: 12px; font-size: 1rem; font-family: inherit; outline: none; box-sizing: border-box;">
                     <div
                         style="margin-top: 12px; display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap;">
@@ -1152,12 +1154,12 @@
                             level</label>
                         <select id="storyLevelSelect"
                             style="width: -webkit-fill-available; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--card-border); font-size: 0.85rem; font-family: inherit; background: var(--card-bg);">
-                            <option value="A1">A1 ΓÇô Beginner</option>
-                            <option value="A2" selected>A2 ΓÇô Elementary</option>
-                            <option value="B1">B1 ΓÇô Intermediate</option>
-                            <option value="B2">B2 ΓÇô Upper-Intermediate</option>
-                            <option value="C1">C1 ΓÇô Advanced</option>
-                            <option value="C2">C2 ΓÇô Proficient</option>
+                            <option value="A1">A1 – Beginner</option>
+                            <option value="A2" selected>A2 – Elementary</option>
+                            <option value="B1">B1 – Intermediate</option>
+                            <option value="B2">B2 – Upper-Intermediate</option>
+                            <option value="C1">C1 – Advanced</option>
+                            <option value="C2">C2 – Proficient</option>
                         </select>
                     </div>
                     <div style="margin-top: 16px; display: flex; gap: 12px;">
@@ -1176,7 +1178,7 @@
                 <!-- Tab: Paste Text -->
                 <div id="tabContentText" style="display:none;">
                     <p style="color: var(--muted); font-size: 0.9rem; margin: 0 0 12px 0;">Paste your German text below
-                        ΓÇö each line becomes a segment.</p>
+                        — each line becomes a segment.</p>
                     <textarea id="storyTextInput" placeholder="Paste your German story or subtitle text here..."
                         style="width: 100%; min-height: 120px; padding: 12px 14px; border: 1px solid var(--card-border); border-radius: 12px; font-size: 0.95rem; font-family: inherit; outline: none; resize: vertical; box-sizing: border-box;"></textarea>
                     <div
@@ -1184,12 +1186,12 @@
                         <label style="font-size: 0.85rem; color: var(--muted);">German level</label>
                         <select id="textLevelSelect"
                             style="width: -webkit-fill-available; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--card-border); font-size: 0.85rem; font-family: inherit; background: var(--card-bg);">
-                            <option value="A1">A1 ΓÇô Beginner</option>
-                            <option value="A2" selected>A2 ΓÇô Elementary</option>
-                            <option value="B1">B1 ΓÇô Intermediate</option>
-                            <option value="B2">B2 ΓÇô Upper-Intermediate</option>
-                            <option value="C1">C1 ΓÇô Advanced</option>
-                            <option value="C2">C2 ΓÇô Proficient</option>
+                            <option value="A1">A1 – Beginner</option>
+                            <option value="A2" selected>A2 – Elementary</option>
+                            <option value="B1">B1 – Intermediate</option>
+                            <option value="B2">B2 – Upper-Intermediate</option>
+                            <option value="C1">C1 – Advanced</option>
+                            <option value="C2">C2 – Proficient</option>
                         </select>
                     </div>
                     <button class="continue-btn" id="submitTextStoryBtn"
@@ -1209,12 +1211,12 @@
                         <label style="font-size: 0.85rem; color: var(--muted);">German level</label>
                         <select id="ytLevelSelect"
                             style="width: -webkit-fill-available; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--card-border); font-size: 0.85rem; font-family: inherit; background: var(--card-bg);">
-                            <option value="A1">A1 ΓÇô Beginner</option>
-                            <option value="A2" selected>A2 ΓÇô Elementary</option>
-                            <option value="B1">B1 ΓÇô Intermediate</option>
-                            <option value="B2">B2 ΓÇô Upper-Intermediate</option>
-                            <option value="C1">C1 ΓÇô Advanced</option>
-                            <option value="C2">C2 ΓÇô Proficient</option>
+                            <option value="A1">A1 – Beginner</option>
+                            <option value="A2" selected>A2 – Elementary</option>
+                            <option value="B1">B1 – Intermediate</option>
+                            <option value="B2">B2 – Upper-Intermediate</option>
+                            <option value="C1">C1 – Advanced</option>
+                            <option value="C2">C2 – Proficient</option>
                         </select>
                     </div>
                     <button class="continue-btn" id="submitYTBtn" style="width:100%; margin-top:16px; padding:14px;">
@@ -1340,7 +1342,7 @@
             'in': 'in',
             'an': 'at/on',
             'auf': 'on',
-            'f├╝r': 'for',
+            'für': 'for',
             'von': 'from',
             'mein': 'my',
             'dein': 'your',
@@ -1351,7 +1353,7 @@
             'nein': 'no',
             'gut': 'good',
             'schlecht': 'bad',
-            'gro├ƒ': 'big',
+            'groß': 'big',
             'klein': 'small',
             'kann': 'can',
             'muss': 'must',
@@ -1385,8 +1387,6 @@
         let allStories = [];
         let isReadingMode = false;
         let selectedStoryForAction = null;
-        let longPressTimer = null;
-        const LONG_PRESS_DURATION = 500;
         let isAudioEnabled = true;
 
         const avatarClasses = ['avatar-1', 'avatar-2', 'avatar-3', 'avatar-4'];
@@ -1394,11 +1394,11 @@
         function addToVocabulary(de, en) {
             if (!de || !en) return;
             const lower = de.toLowerCase();
-            const cleaned = lower.replace(/[.,!?;:'"ΓÇ₧"┬╗┬½()]/g, '');
+            const cleaned = lower.replace(/[.,!?;:'"„"»«()]/g, '');
             if (!vocabulary[lower]) vocabulary[lower] = en;
             if (cleaned && !vocabulary[cleaned]) vocabulary[cleaned] = en;
             lower.split(/\s+/).forEach(part => {
-                const partClean = part.replace(/[.,!?;:'"ΓÇ₧"┬╗┬½()]/g, '');
+                const partClean = part.replace(/[.,!?;:'"„"»«()]/g, '');
                 if (partClean && !vocabulary[partClean]) {
                     vocabulary[partClean] = en;
                 }
@@ -1478,6 +1478,7 @@
                     fetch('/decks')
                 ]);
 
+                if (!storiesResp.ok || !decksResp.ok) throw new Error('Stories could not be loaded');
                 const storiesData = await storiesResp.json();
                 const decksData = await decksResp.json();
 
@@ -1488,7 +1489,7 @@
                 const isStoriesChanged = JSON.stringify(newStories) !== JSON.stringify(allStories);
                 const isDecksChanged = JSON.stringify(newDecks) !== JSON.stringify(allDecks);
 
-                if (!isStoriesChanged && !isDecksChanged) {
+                if (!isStoriesChanged && !isDecksChanged && storyListView.style.display !== 'none' && storyList.childElementCount) {
                     loadingState.style.display = 'none';
                     return; // Data is same, skip re-render
                 }
@@ -1512,11 +1513,12 @@
             } catch (error) {
                 console.error('Failed to load stories:', error);
 
+                document.getElementById('storyLoadError').hidden = false;
                 // Only show error state if we didn't show cached content
                 if (storyListView.style.display === 'none') {
                     loadingState.innerHTML = `
                         <div class="empty-state">
-                            <div class="empty-state__emoji">≡ƒÿò</div>
+                            <div class="empty-state__emoji">😕</div>
                             <h3 class="empty-state__title">Failed to load stories</h3>
                             <button class="continue-btn" onclick="location.href='/'">Go to Home</button>
                         </div>
@@ -1531,7 +1533,7 @@
             if (allStories.length === 0) {
                 storyList.innerHTML = `
                     <div class="empty-state">
-                        <div class="empty-state__emoji">≡ƒôû</div>
+                        <div class="empty-state__emoji">📖</div>
                         <h3 class="empty-state__title">No stories yet</h3>
                         <p class="empty-state__text">Create your first AI-generated story!</p>
                     </div>
@@ -1553,10 +1555,10 @@
                 // Stagger animation: 40ms per item
                 const delay = i * 40;
                 return `
-                    <div class="story-item tile-enter" style="animation-delay: ${delay}ms;" data-deck="${s.deck}" data-title="${title}">
-                        ${level ? `<span class="story-item__level">${level}</span>` : ''}
-                        <h3 class="story-item__title"></h3>
-                        ${subtitle ? `<p class="story-item__subtitle">${subtitle}</p>` : ''}
+                    <div class="story-item tile-enter" style="animation-delay: ${delay}ms;" data-deck="${ui.escape(s.deck)}" data-title="${ui.escape(title)}">
+                        <button type="button" class="ui-title-button story-item__title"></button>
+                        ${subtitle || level ? `<p class="story-item__subtitle">${level ? `<span class="story-item__level">${ui.escape(level)}</span>` : ''}${ui.escape(subtitle)}</p>` : ''}
+                        <button type="button" class="kebab-btn story-item__menu" aria-label="Story options"><span class="material-symbols-outlined" aria-hidden="true">more_vert</span></button>
                     </div>
                 `;
             }).join('');
@@ -1565,44 +1567,10 @@
             storyList.querySelectorAll('.story-item').forEach(item => {
                 item.querySelector('.story-item__title').textContent = item.dataset.title;
                 // Click to open
-                item.addEventListener('click', (e) => {
-                    if (longPressTimer) return; // Ignore if long press was triggered
-                    const deck = item.dataset.deck;
-                    loadStory(deck);
-                });
-
-                // Long press to delete
-                item.addEventListener('pointerdown', (e) => {
-                    item.classList.add('holding');
-                    longPressTimer = setTimeout(() => {
-                        item.classList.remove('holding');
-                        openActionPopup(item.dataset.deck, item.dataset.title);
-                        longPressTimer = null;
-                    }, LONG_PRESS_DURATION);
-                });
-
-                item.addEventListener('pointerup', () => {
-                    item.classList.remove('holding');
-                    if (longPressTimer) {
-                        clearTimeout(longPressTimer);
-                        longPressTimer = null;
-                    }
-                });
-
-                item.addEventListener('pointerleave', () => {
-                    item.classList.remove('holding');
-                    if (longPressTimer) {
-                        clearTimeout(longPressTimer);
-                        longPressTimer = null;
-                    }
-                });
-
-                item.addEventListener('pointercancel', () => {
-                    item.classList.remove('holding');
-                    if (longPressTimer) {
-                        clearTimeout(longPressTimer);
-                        longPressTimer = null;
-                    }
+                item.addEventListener('click', () => loadStory(item.dataset.deck));
+                item.querySelector('.story-item__menu').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    openActionPopup(item.dataset.deck, item.dataset.title);
                 });
             });
         }
@@ -1634,20 +1602,23 @@
             selectedStoryForAction = null;
         }
 
-        function deleteSelectedStory() {
+        async function deleteSelectedStory() {
             if (!selectedStoryForAction) return;
 
             const deck = selectedStoryForAction;
             closeActionPopup();
 
-            // Remove from UI immediately
-            allStories = allStories.filter(s => s.deck !== deck);
-            renderStoryList();
-
-            // Delete in background (fire-and-forget)
-            fetch(`/story/delete?deck=${encodeURIComponent(deck)}`, {
-                method: 'DELETE'
-            }).catch(err => console.warn('Background delete failed:', err));
+            try {
+                const resp = await fetch(`/story/delete?deck=${encodeURIComponent(deck)}`, { method: 'DELETE' });
+                if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail);
+                allStories = allStories.filter(s => s.deck !== deck);
+                const stories = JSON.stringify(allStories);
+                sessionStorage.setItem('cached_stories', stories);
+                localStorage.setItem('cached_stories', stories);
+                renderStoryList();
+            } catch (err) {
+                ui.fail('The story was not deleted', err);
+            }
         }
 
         function splitTextIntoSentences(text) {
@@ -1768,7 +1739,7 @@
                 console.error('Failed to load story:', error);
                 loadingState.innerHTML = `
                     <div class="empty-state">
-                        <div class="empty-state__emoji">≡ƒÿò</div>
+                        <div class="empty-state__emoji">😕</div>
                         <h3 class="empty-state__title">Failed to load story</h3>
                         <p class="empty-state__text">${error.message}</p>
                         <button class="continue-btn" onclick="loadStory('${deck}', true)">Try Again</button>
@@ -1858,7 +1829,7 @@
                 console.error('Failed to create story:', error);
                 loadingState.innerHTML = `
                     <div class="empty-state">
-                        <div class="empty-state__emoji">≡ƒÿò</div>
+                        <div class="empty-state__emoji">😕</div>
                         <h3 class="empty-state__title">Failed to create story</h3>
                         <p class="empty-state__text">${error.message}</p>
                         <button class="continue-btn" onclick="openCreateModal()">Try Again</button>
@@ -1938,7 +1909,7 @@
                 console.error('Failed to process story:', error);
                 loadingState.innerHTML = `
                     <div class="empty-state">
-                        <div class="empty-state__emoji">≡ƒÿò</div>
+                        <div class="empty-state__emoji">😕</div>
                         <h3 class="empty-state__title">Failed to process story</h3>
                         <p class="empty-state__text">${error.message}</p>
                         <button class="btn-secondary" onclick="loadStoryList()">Back to Stories</button>
@@ -2012,7 +1983,7 @@
                 console.error('Failed to load subtitles:', error);
                 loadingState.innerHTML = `
                     <div class="empty-state">
-                        <div class="empty-state__emoji">≡ƒÿò</div>
+                        <div class="empty-state__emoji">😕</div>
                         <h3 class="empty-state__title">Failed to load subtitles</h3>
                         <p class="empty-state__text">${error.message}</p>
                         <button class="btn-secondary" onclick="loadStoryList()">Back to Stories</button>
@@ -2023,7 +1994,7 @@
             }
         }
 
-        // ΓöÇΓöÇ Tab switching for create modal ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
+        // ── Tab switching for create modal ────────────────────────────────
         function switchCreateTab(tab) {
             const tabs = { ai: 'tabAI', text: 'tabText', yt: 'tabYT' };
             const contents = { ai: 'tabContentAI', text: 'tabContentText', yt: 'tabContentYT' };
@@ -2032,14 +2003,12 @@
                 const content = document.getElementById(contents[k]);
                 if (!btn || !content) return;
                 const active = k === tab;
-                btn.style.background = active ? 'var(--accent)' : 'var(--card-bg)';
-                btn.style.color = active ? '#fff' : 'var(--text)';
-                btn.style.borderColor = active ? 'var(--accent)' : 'var(--card-border)';
+                btn.setAttribute('aria-pressed', active);
                 content.style.display = active ? 'block' : 'none';
             });
         }
 
-        // ΓöÇΓöÇ YouTube subtitle loader ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
+        // ── YouTube subtitle loader ───────────────────────────────────────
         async function loadStoryFromYoutube(url, level) {
             const ytError = document.getElementById('ytError');
             if (ytError) { ytError.style.display = 'none'; ytError.textContent = ''; }
@@ -2052,7 +2021,7 @@
             // Close modal + show loading
             createModal.classList.remove('visible');
             loadingState.style.display = 'flex';
-            loadingText.textContent = 'Extracting subtitles from YouTubeΓÇª';
+            loadingText.textContent = 'Extracting subtitles from YouTube…';
             storyListView.style.display = 'none';
             storyContent.style.display = 'none';
             completedState.style.display = 'none';
@@ -2105,7 +2074,7 @@
                 console.error('YouTube load failed:', error);
                 loadingState.innerHTML = `
                     <div class="empty-state">
-                        <div class="empty-state__emoji">≡ƒÿò</div>
+                        <div class="empty-state__emoji">😕</div>
                         <h3 class="empty-state__title">Couldn't load subtitles</h3>
                         <p class="empty-state__text">${error.message}</p>
                         <button class="continue-btn" onclick="openCreateModal('yt')">Try Again</button>
@@ -2331,7 +2300,7 @@
                 const colorIndex = colorMap[phrase];
                 // Create regex that matches the phrase case-insensitively, with word boundaries
                 const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-                const regex = new RegExp(`(^|[\\s.,!?;:'"ΓÇ₧"┬╗┬½()])${escaped}([\\s.,!?;:'"ΓÇ₧"┬╗┬½()]|$)`, 'gi');
+                const regex = new RegExp(`(^|[\\s.,!?;:'"„"»«()])${escaped}([\\s.,!?;:'"„"»«()]|$)`, 'gi');
 
                 result = result.replace(regex, (match, before, after) => {
                     // Find the actual matched phrase (preserving original case)
@@ -2350,11 +2319,11 @@
                 if (!part.trim() || part.startsWith('__HIGHLIGHT_')) return part;
 
                 // Skip if it's punctuation only
-                const cleanPart = part.replace(/[.,!?;:'"ΓÇ₧"┬╗┬½()]/g, '');
+                const cleanPart = part.replace(/[.,!?;:'"„"»«()]/g, '');
                 if (!cleanPart) return part;
 
                 // Extract punctuation
-                const match = part.match(/^([.,!?;:'"ΓÇ₧"┬╗┬½()]*)(.+?)([.,!?;:'"ΓÇ₧"┬╗┬½()]*)$/);
+                const match = part.match(/^([.,!?;:'"„"»«()]*)(.+?)([.,!?;:'"„"»«()]*)$/);
                 const prefix = match ? match[1] : '';
                 const core = match ? match[2] : part;
                 const suffix = match ? match[3] : '';
@@ -2501,7 +2470,7 @@
 
             e.stopPropagation();
             const word = tappable.dataset.word;
-            const cleanWord = word.toLowerCase().replace(/[.,!?;:'"ΓÇ₧"┬╗┬½()]/g, '');
+            const cleanWord = word.toLowerCase().replace(/[.,!?;:'"„"»«()]/g, '');
 
             const segmentEl = tappable.closest('.story-segment');
             let segment = null;
@@ -2535,7 +2504,7 @@
             // 1.5) Check full_vocabulary if available (generated by AI)
             if (!meaning && segment && segment.full_vocabulary) {
                 // Try various forms: exact, cleaned (preserve case), cleaned (lowercase)
-                const rawClean = word.replace(/[.,!?;:'"ΓÇ₧"┬╗┬½()]/g, '');
+                const rawClean = word.replace(/[.,!?;:'"„"»«()]/g, '');
                 meaning = segment.full_vocabulary[word] ||
                     segment.full_vocabulary[rawClean] ||
                     segment.full_vocabulary[cleanWord] ||
@@ -2545,7 +2514,7 @@
                 if (!meaning) {
                     const target = cleanWord;
                     const foundKey = Object.keys(segment.full_vocabulary).find(k =>
-                        k.toLowerCase().replace(/[.,!?;:'"ΓÇ₧"┬╗┬½()]/g, '') === target
+                        k.toLowerCase().replace(/[.,!?;:'"„"»«()]/g, '') === target
                     );
                     if (foundKey) {
                         meaning = segment.full_vocabulary[foundKey];
@@ -2630,7 +2599,7 @@
                 showSegmentAt(Math.max(0, newIndex));
             } catch (err) {
                 console.error('Refresh failed:', err);
-                alert('Refresh failed: ' + err.message);
+                ui.fail('The translations were not refreshed', err);
             } finally {
                 if (btn) {
                     btn.disabled = false;
@@ -2645,11 +2614,11 @@
                 loadStoryList();
                 history.replaceState(null, '', '/story');
             } else {
-                history.back() || (location.href = '/');
+                location.href = '/';
             }
         });
 
-        createStoryBtn.addEventListener('click', openCreateModal);
+        createStoryBtn.addEventListener('click', () => openCreateModal());
         createModalBackdrop.addEventListener('click', closeCreateModal);
         createModalClose.addEventListener('click', closeCreateModal);
         createStorySubmit.addEventListener('click', () => {

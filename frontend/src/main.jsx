@@ -1,5 +1,6 @@
 import SwipeCard from './SwipeCard';
-import Mascot from './Mascot';
+import Summary from './Summary';
+import { Icon } from './ui';
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { request } from './library';
@@ -13,6 +14,8 @@ import './review.css';
 const Streaks = lazy(() => import('./streaks'));
 const Books = lazy(() => import('./books'));
 const Library = lazy(() => import('./words'));
+const Practice = lazy(() => import('./practice'));
+const Editor = lazy(() => import('./editor'));
 
 function review(rating) {
   return request('/review', {
@@ -24,15 +27,35 @@ function review(rating) {
 // Lines are created in one batch before the cards that need them come up.
 const LOOK_AHEAD = 10, BATCH = 20;
 
+const places = [['/streaks', 'flame', 'orange', 'Streaks'], ['/books', 'book', 'red', 'Books'], ['/library#decks', 'cards', 'blue', 'Decks']];
+const Shortcuts = () => <nav className="shortcuts" aria-label="More to do">{places.map(([href, icon, color, label]) =>
+  <a key={href} href={href}><i className={'badge ' + color}><Icon name={icon}/></i><span>{label}</span><Icon name="next"/></a>)}</nav>;
+
+// "today at 18:30", "tomorrow at 09:00" or "3 January at 09:00".
+function when(seconds, now) {
+  const date = new Date(seconds * 1000), today = new Date(now * 1000);
+  const days = Math.round((new Date(date).setHours(0, 0, 0, 0) - today.setHours(0, 0, 0, 0)) / 86400000);
+  const day = days === 0 ? 'today' : days === 1 ? 'tomorrow' : date.toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
+  return day + ' at ' + date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+}
+
+function Home({ children }) {
+  return <section className="welcome">
+    <p className="home-date">{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+    <h1 lang="de">Willkommen</h1>
+    <div className="today">{children}</div>
+    <Shortcuts/>
+  </section>;
+}
+
 function Welcome({ due, fresh, onStart }) {
   const count = (number, label) => <li><b>{number}</b>{label}</li>;
-  return <section className="welcome">
-    <Mascot/>
-    <h1 lang="de">Willkommen!</h1>
-    <p>Ready to practice your German?</p>
+  return <Home>
+    <h2>Today’s practice</h2>
+    <p>{due ? 'Review these words first, then learn new ones.' : 'All reviews are done. Learn some new words.'}</p>
     <ul>{count(due, 'to review')}{count(fresh, fresh === 1 ? 'new word' : 'new words')}</ul>
     <button className="primary" onClick={onStart}>Start</button>
-  </section>;
+  </Home>;
 }
 
 function Review() {
@@ -52,6 +75,8 @@ function Review() {
   const preparing = useRef(false);
   const colorsRequested = useRef(new Set());
   const [creating, setCreating] = useState([]);
+  const [answers, setAnswers] = useState([]);
+  const [finished, setFinished] = useState(false);
 
   function sync(serverTime) {
     offset.current = serverTime - Date.now() / 1000;
@@ -112,10 +137,10 @@ function Review() {
   }, [active, next, card]);
 
   useEffect(() => {
-    if (!started || !data) return;
+    if (!started || finished || !data) return;
     if (card) saveSession(card);
     else clearSession();
-  }, [started, data, card]);
+  }, [started, finished, data, card]);
 
   useEffect(() => {
     // Skip prerendered and hidden pages so unopened screens never use the API.
@@ -175,6 +200,7 @@ function Review() {
       ]);
       sync(result.now);
       setData(old => ({ ...old, words: old.words.map(w => w.id === card.id ? { ...w, stage: result.stage, due: result.due } : w) }));
+      setAnswers(old => [...old, { card, missed }]);
       audio.current?.pause();
       setAudioError(false);
       setActive(null);
@@ -188,24 +214,50 @@ function Review() {
     setAudioError(false);
     player.play().catch(() => { if (player === audio.current) setAudioError(true); });
   }
+  // A word counts as right if its first answer in this session was right.
+  const first = new Map();
+  for (const answer of answers) if (!first.has(answer.card.id)) first.set(answer.card.id, answer);
+  const missed = [...first.values()].filter(answer => answer.missed).map(answer => answer.card);
+  const upcoming = words.filter(w => w.due > now).map(w => w.due).sort((a, b) => a - b);
+  function leave() { audio.current?.pause(); clearSession(); setFinished(true); }
+  function resume() { setAnswers([]); setFinished(false); setActive(null); setStarted(true); }
+  const summary = <Summary title={card ? 'Good work!' : 'All caught up!'} right={first.size - missed.length} total={first.size} missed={missed} speak={speak}
+    note={card ? due.length ? due.length + (due.length === 1 ? ' word is' : ' words are') + ' still waiting for review.' : 'All reviews are done. New words are ready when you are.' :
+      upcoming.length ? 'Next review ' + when(upcoming[0], now) + '. ' + upcoming.filter(time => time <= now + 86400).length + ' in the next 24 hours.' : ''}
+    onAgain={card ? resume : undefined} again="Keep going"><Shortcuts/></Summary>;
   return <><study-navigation page="learn"/><main id="ui-main" className="review">
-    {(started || !data || !card || error) && <header><h1>Daily review</h1></header>}
+    {!finished && (error || !data || (started && card)) && <header><h1>Daily review</h1>{started && card && !error && <button className="secondary finish" disabled={busy} onClick={leave}>Finish</button>}</header>}
     {error ? <p role="alert">{error} <button className="secondary" onClick={() => load()}>Reload</button></p> :
-      !data ? <p role="status">Loading your words…</p> : card && !started ?
+      !data ? <p role="status">Loading your words…</p> : finished && words.length ? summary : card && !started ?
       <Welcome due={due.length} fresh={words.filter(w => !w.due).length}
         onStart={() => { setActive(null); setStarted(true); }}/> : card ? <>
       <SwipeCard key={card.id} card={card} due={due.length} next={following} nextDue={dueAfter.length} learned={data.learned}
         busy={busy} onSave={grade} creating={creating.includes(card.id)}
         speak={speak} audioError={audioError}/>
-    </> : words.length ? <p className="empty">All caught up! Next review {new Date(Math.min(...words.map(w => w.due))*1000).toLocaleString()}</p> :
-      <p className="empty">No words yet. <a href="/library#decks">Add a deck</a> to start learning.</p>}
+    </> : words.length ? summary :
+      <Home><h2>Add your first deck</h2><p>Paste a list of German words to start learning.</p><a className="primary" href="/create">Add a deck</a></Home>}
   </main></>;
+}
+
+// A screen that crashes or whose files cannot be downloaded says so instead of going blank.
+class Guard extends React.Component {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    return this.state.failed ? <main id="ui-main" className="review"><p className="empty" role="alert">This screen could not be opened. Check your connection.</p>
+      <button className="primary wide" onClick={() => location.reload()}>Reload</button></main> : this.props.children;
+  }
 }
 
 function App() {
   if (location.pathname === '/streaks') return <><study-navigation page="streaks"/><Streaks/></>;
   if (location.pathname === '/library') return <><study-navigation page="library"/><Library/></>;
   if (location.pathname === '/books') return <><study-navigation page="books"/><Books/></>;
+  const query = new URLSearchParams(location.search), deck = query.get('deck') || '';
+  const page = location.pathname.slice(1);
+  const mode = page ? page : query.get('mode') === 'learn' ? 'learn' : query.has('mode') || deck ? 'flash' : '';
+  if (['flash', 'learn', 'spelling', 'match', 'line'].includes(mode)) return <><study-navigation page="library"/><Practice mode={mode} deck={deck}/></>;
+  if (['create', 'edit'].includes(mode)) return <><study-navigation page="library"/><Editor mode={mode} deck={deck}/></>;
   return <Review/>;
 }
-createRoot(document.getElementById('root')).render(<Suspense fallback={<p className="empty">Loading…</p>}><App/></Suspense>);
+createRoot(document.getElementById('root')).render(<Guard><Suspense fallback={<p className="empty">Loading…</p>}><App/></Suspense></Guard>);

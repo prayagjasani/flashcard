@@ -584,8 +584,9 @@
             }
         }
     </style>
-    <link rel="stylesheet" href="/static/css/app-theme.css?v=1">
+    <link rel="stylesheet" href="/static/css/app-theme.css?v=3">
     <script defer src="/static/js/app-shell.js?v=2"></script>
+    <script src="/static/js/dialogs.js?v=1"></script>
 </head>
 
 <body class="ui-app ui-page-video">
@@ -625,11 +626,12 @@
     <div class="page" id="listView">
         <div class="page-header">
             <h1 class="page-title">Videos</h1>
-            <button class="icon-button" id="addVideoBtn"
+            <button class="icon-button" id="addVideoBtn" type="button" aria-label="Add a video"
                 onclick="document.getElementById('addModal').classList.add('is-open')">
                 <span class="material-symbols-outlined">add</span>
             </button>
         </div>
+        <p class="ui-load-error" id="videoLoadError" role="alert" hidden>Your videos could not be refreshed. <button type="button" onclick="location.reload()">Try again</button></p>
         <div class="deck-grid" id="videoGrid"></div>
     </div>
 
@@ -637,7 +639,7 @@
     <div class="page" id="playerView">
         <div class="page-header">
             <div style="display:flex; align-items:center; gap: 12px; width: 100%;">
-                <button class="icon-button" onclick="closePlayer()" style="flex-shrink: 0;">
+                <button class="icon-button" type="button" aria-label="Back to videos" onclick="closePlayer()" style="flex-shrink: 0;">
                     <span class="material-symbols-outlined">arrow_back</span>
                 </button>
                 <h1 class="page-title" id="playerTitle">Video Title</h1>
@@ -764,6 +766,7 @@
             try {
                 // Cache-busting parameter to ensure we get fresh data after creating/deleting videos
                 const resp = await fetch(`/videos?t=${Date.now()}`);
+                if (!resp.ok) throw new Error('Videos could not be loaded');
                 const data = await resp.json();
                 const fresh = data.videos || [];
                 const freshJson = JSON.stringify(fresh);
@@ -775,6 +778,7 @@
                 }
             } catch (err) {
                 console.error("Failed to load videos:", err);
+                document.getElementById('videoLoadError').hidden = false;
             } finally {
                 if (globalLoader) globalLoader.classList.remove('is-active');
             }
@@ -783,7 +787,7 @@
         function renderGrid() {
             videoGrid.innerHTML = '';
             if (!videos.length) {
-                videoGrid.innerHTML = '<p style="color:var(--muted); padding:10px;">No videos yet.</p>';
+                videoGrid.innerHTML = '<div class="ui-empty"><strong>No videos yet</strong><p>Add a YouTube video with its subtitles and follow it line by line.</p><button type="button" class="primary" onclick="addVideoBtn.click()">Add a video</button></div>';
                 return;
             }
 
@@ -801,13 +805,13 @@
 
                 tile.innerHTML = `
                     <div class="pdf-thumb-wrap" onclick="${clickHandler}" style="position: relative;">
-                        <img src="${thumb}" class="pdf-thumb-img">
+                        <img src="${thumb}" class="pdf-thumb-img" alt="" onerror="this.remove()">
                         ${isTranslating ? '<div style="position:absolute; top:8px; left:8px; background:var(--accent); color:white; font-size:0.75rem; padding:4px 8px; border-radius:6px; font-weight:600; box-shadow:0 2px 4px rgba(0,0,0,0.2);">Translating AI...</div>' : ''}
                     </div>
                     <div class="pdf-card-header">
-                        <div class="pdf-card-title">${v.title}</div>
+                        <button type="button" class="ui-title-button pdf-card-title" onclick="${clickHandler}">${ui.escape(v.title)}</button>
                         <div style="position:relative;">
-                            <button class="kebab-btn" onclick="toggleMenu(event, '${v.id}')">
+                            <button class="kebab-btn" type="button" aria-label="Video options" onclick="toggleMenu(event, '${v.id}')">
                                 <span class="material-symbols-outlined" style="font-size:20px">more_vert</span>
                             </button>
                             <div class="kebab-menu" id="menu-${v.id}">
@@ -942,14 +946,15 @@
         }
 
         async function deleteVideo(id) {
-            if (!confirm('Delete this video?')) return;
+            if (!await ui.ask({ title: 'Delete this video?', text: 'Its subtitles and translations are deleted too.', action: 'Delete video', danger: true })) return;
             globalLoader.classList.add('is-active');
             try {
-                await fetch(`/videos/${id}`, { method: 'DELETE' });
+                const resp = await fetch(`/videos/${id}`, { method: 'DELETE' });
+                if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail);
                 await loadVideos();
             } catch (err) {
-                console.error(err);
                 globalLoader.classList.remove('is-active');
+                ui.fail('The video was not deleted', err);
             }
         }
 
@@ -959,7 +964,7 @@
                 await loadVideos();
             } catch (err) {
                 console.error(err);
-                alert('Failed to fix stuck badge.');
+                ui.fail('The video could not be updated', err);
             }
         }
 
@@ -969,6 +974,7 @@
             globalLoader.classList.add('is-active');
             try {
                 const resp = await fetch(`/videos/${id}`);
+                if (!resp.ok) throw new Error((await resp.json().catch(() => ({}))).detail);
                 const data = await resp.json();
                 currentVideo = data;
 
@@ -995,7 +1001,7 @@
 
                 initYouTubePlayer(data.youtube_id);
             } catch (err) {
-                console.error(err);
+                ui.fail('The video could not be opened', err);
             } finally {
                 globalLoader.classList.remove('is-active');
             }

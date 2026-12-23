@@ -30,7 +30,8 @@ class ReactRoutesTest(unittest.TestCase):
         self.client = TestClient(app)
 
     def test_library_and_assets(self):
-        for path in ['/', '/library', '/books', '/folder?name=A1', '/folder?name=A1&legacy=1']:
+        for path in ['/', '/library', '/books', '/streaks', '/folder?name=A1', '/folder?name=A1&legacy=1',
+                     '/?mode=flash&deck=Example', '/create', '/edit?deck=Example', '/learn', '/spelling', '/match', '/line']:
             response = self.client.get(path)
             self.assertEqual(response.status_code, 200)
             self.assertIn('id="root"', response.text)
@@ -42,18 +43,18 @@ class ReactRoutesTest(unittest.TestCase):
                 self.assertEqual(self.client.get(url).status_code, 200)
 
     def test_existing_screens(self):
-        paths = ['/?mode=flash&deck=Example',
-                 '/create', '/pdf', '/video', '/story', '/learn',
-                 '/spelling', '/match', '/line']
-        for path in paths:
+        for path in ['/pdf', '/video', '/story']:
             response = self.client.get(path)
             self.assertEqual(response.status_code, 200)
             self.assertNotIn('id="root"', response.text)
-        self.assertIn('flashApp', self.client.get(paths[0]).text)
 
     def test_missing_build_falls_back(self):
         with patch.object(screens, 'REACT_INDEX', Path('static/react/missing-build.html')):
             self.assertIn('flashApp', self.client.get('/').text)
+            for path in ['/create', '/edit', '/learn', '/spelling', '/match', '/line']:
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200)
+                self.assertNotIn('id="root"', response.text)
             self.assertEqual(self.client.get('/focus').status_code, 404)
             self.assertNotIn('id="root"', self.client.get('/folder?name=A1').text)
 

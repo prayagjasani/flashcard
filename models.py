@@ -8,6 +8,7 @@ class DeckCreate(BaseModel):
 class DeckUpdate(BaseModel):
     name: str
     content: str
+    previous: str | None = None  # The cards the editor started from.
 
 class DeckDelete(BaseModel):
     name: str

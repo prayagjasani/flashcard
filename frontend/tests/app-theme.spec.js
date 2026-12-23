@@ -70,8 +70,10 @@ for (const width of [390, 1280]) {
       await expect(page.locator('.loading-overlay.is-active')).toHaveCount(0);
       if (name !== 'flashcards') await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
       await page.evaluate(() => document.fonts.ready);
-      expect(await page.evaluate(() => document.fonts.check('16px Nunito'))).toBe(true);
-      if (name !== 'flashcards') expect(await page.locator('body').evaluate(el => getComputedStyle(el).fontFamily)).toContain('Nunito');
+      // Every tab label stays inside the bar.
+      const label = await navigation.locator('a.ui-nav-link span').first().boundingBox();
+      expect(label.y + label.height).toBeLessThanOrEqual(900);
+      if (name !== 'flashcards') expect(await page.locator('body').evaluate(el => getComputedStyle(el).fontFamily)).toContain('system-ui');
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       if (name === 'library') {
         await expect(page.locator('.intro')).toHaveCount(0);
@@ -188,6 +190,6 @@ test('video and story creation dialogs use the shared form styling', async ({ pa
   await page.goto('/templates/story.html');
   await page.getByRole('button', { name: 'Create story', exact: true }).click();
   await expect(page.locator('#createModal')).toHaveClass(/visible/);
-  await page.locator('#tabAI').click();
+  await expect(page.locator('#tabAI')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#storyTopicInput')).toBeVisible();
 });

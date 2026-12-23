@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react';
+
 // Audio for the cards in view, downloaded before it is needed.
 const clips = new Map();
 const source = text => '/tts?lang=de&text=' + encodeURIComponent(text);
@@ -26,4 +28,18 @@ export function preloadAudio(texts) {
 // Plays from the server when a clip is not ready, so a tap always works.
 export function audioSource(text) {
   return clips.get(text)?.url || source(text);
+}
+
+// One player for a screen: a new clip always stops the previous one.
+export function useSpeaker() {
+  const player = useRef(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => () => player.current?.pause(), []);
+  function stop() { player.current?.pause(); setFailed(false); }
+  function speak(text) {
+    stop();
+    const current = player.current = new Audio(audioSource(text));
+    current.play().catch(() => { if (player.current === current) setFailed(true); });
+  }
+  return { speak, stop, failed };
 }

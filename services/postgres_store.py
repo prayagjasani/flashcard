@@ -102,7 +102,9 @@ def get_cards(name):
 def list_decks():
     with transaction() as conn:
         return [dict(row) for row in conn.execute(
-            select(decks.c.name, decks.c.last_modified)
+            select(decks.c.name, decks.c.last_modified, func.count(cards.c.id).label('count'))
+            .select_from(decks.outerjoin(cards, cards.c.deck_id == decks.c.id))
+            .group_by(decks.c.id, decks.c.name, decks.c.last_modified)
             .order_by(decks.c.last_modified.desc().nulls_last(), decks.c.id)
         ).mappings()]
 
@@ -111,6 +113,11 @@ def export_csv(name):
     content = io.StringIO()
     csv.writer(content).writerows((c['en'], c['de']) for c in get_cards(name))
     return {'name': normalized(name), 'file': f'csv/{normalized(name)}.csv', 'csv': content.getvalue()}
+
+
+def check_free(conn, name):
+    if conn.execute(select(decks.c.id).where(decks.c.name == name)).first():
+        raise HTTPException(409, 'You already have a deck with this name. Choose another one.')
 
 
 def deck_change(action, payload):
@@ -123,10 +130,17 @@ def deck_change(action, payload):
                 raise HTTPException(400, 'No valid cards found')
             now = datetime.now(timezone.utc).isoformat()
             if action == 'create':
+                check_free(conn, name)
                 position = (conn.execute(select(func.max(decks.c.position))).scalar() or 0) + 1
                 did = conn.execute(decks.insert().values(name=name, position=position, last_modified=now).returning(decks.c.id)).scalar_one()
             else:
                 did = find(conn, decks, name)['id']
+                # Never overwrite cards that this editor has not seen.
+                if payload.previous is not None:
+                    current = [{key: value.strip() for key, value in row.items()} for row in conn.execute(select(cards.c.en, cards.c.de).where(
+                        cards.c.deck_id == did).order_by(cards.c.position)).mappings()]
+                    if current != parse_csv(payload.previous):
+                        raise HTTPException(409, 'This deck was changed somewhere else. Reload it and try again.')
                 from routers.reviews import carry_progress, deck_pairs
                 before = deck_pairs(conn, did)
                 conn.execute(update(decks).where(decks.c.id == did).values(last_modified=now))
@@ -140,6 +154,8 @@ def deck_change(action, payload):
             if action == 'delete':
                 conn.execute(delete(decks).where(decks.c.id == item['id']))
             elif action == 'rename':
+                if normalized(payload.new_name) != item['name']:
+                    check_free(conn, normalized(payload.new_name))
                 conn.execute(update(decks).where(decks.c.id == item['id']).values(name=normalized(payload.new_name)))
     # Shared audio is kept: deleting it would affect other decks using the same word.
     if action in ('create', 'update'):

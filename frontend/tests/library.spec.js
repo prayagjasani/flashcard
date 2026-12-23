@@ -21,7 +21,7 @@ for (const width of [390, 1280]) {
     await page.goto('/static/react/index.html');
     await expect(page.locator('.welcome li')).toHaveText(['1to review', '1new word']);
     await expect(page.locator('.prompt')).toHaveCount(0);
-    await expect(page.locator('.mascot')).toBeVisible();
+    await expect(page.locator('.mascot')).toHaveCount(0);
     // Start must be reachable without scrolling, on small phones too.
     for (const height of width === 390 ? [667, 850] : [850]) {
       await page.setViewportSize({ width: height === 667 ? 375 : width, height });
@@ -287,15 +287,6 @@ test('refreshing after Start keeps the card, its side and its time', async ({pag
   await expect(page.locator('.welcome')).toBeVisible();
 });
 
-test('the welcome cartoon moves, and rests when motion is reduced', async ({page}) => {
-  await page.route('**/review', route => route.fulfill({ json: { learned: 5, now: 5000, words: [{ id: 1, de: 'Apfel', en: 'apple', stage: 0, due: 0 }] } }));
-  await page.goto('/static/react/index.html');
-  const running = () => page.locator('.mascot').evaluate(el => el.getAnimations({ subtree: true }).filter(a => a.playState === 'running').length);
-  await expect.poll(running).toBeGreaterThan(10);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect.poll(running).toBe(0);
-});
-
 test('matching words share a color after the flip', async ({page}, info) => {
   await page.setViewportSize({ width: 390, height: 850 });
   const words = [
@@ -400,7 +391,7 @@ for (const width of [320, 390, 1280]) test('library words and decks at ' + width
   await expect(page.locator('.deck-list li')).toHaveCount(1);
   await page.getByRole('button', {name: 'A1 & Food'}).click();
   const links = page.getByRole('dialog').getByRole('link');
-  await expect(links).toHaveText(['Flashcards', 'Learn', 'Spelling', 'Match', 'Line', 'Edit deck']);
+  await expect(links).toContainText(['Flashcards', 'Word list', 'Spelling', 'Match', 'Example lines', 'Edit deck']);
   await expect(links.nth(2)).toHaveAttribute('href', '/spelling?deck=A1%20%26%20Food');
   await page.screenshot({path: info.outputPath('dialog.png')});
   await page.getByRole('button', {name: 'Close dialog'}).click();
