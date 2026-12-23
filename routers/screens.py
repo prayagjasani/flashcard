@@ -12,7 +12,8 @@ REACT_ASSETS = Path(__file__).resolve().parent.parent / 'static' / 'react' / 'as
 def serve_react_asset(filename: str):
     target = REACT_ASSETS / filename
     if target.is_file():
-        return FileResponse(target)
+        # The name changes with the content, so this file never needs to be asked for again.
+        return FileResponse(target, headers={'Cache-Control': 'public, max-age=31536000, immutable'})
     # Stale asset requested by a cached HTML from a previous deployment
     if filename.startswith("index-") and filename.endswith(".js"):
         current = max(REACT_ASSETS.glob("index-*.js"), key=lambda f: f.stat().st_mtime, default=None)

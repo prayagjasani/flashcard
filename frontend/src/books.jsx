@@ -3,6 +3,7 @@ import SwipeCard from './SwipeCard';
 import { preloadAudio, useSpeaker } from './audio';
 import { request } from './library';
 import { clearSession } from './session';
+import { CARDS, change, forget, patch, useData } from './store';
 import { Icon, Modal } from './ui';
 import './review.css';
 import './books.css';
@@ -17,18 +18,13 @@ function readPlace() {
 }
 
 function Shelf({ onOpen }) {
-  const [books, setBooks] = useState(null);
-  const [error, setError] = useState('');
+  const { data: books, error: loadError, reload } = useData('/api/books');
+  const [failed, setError] = useState('');
+  const error = failed || loadError;
   const [uploading, setUploading] = useState(false);
   const [removing, setRemoving] = useState(null);
   const [busy, setBusy] = useState(false);
   const input = useRef(null);
-
-  function load() {
-    setError('');
-    request('/api/books').then(setBooks).catch(e => setError(e.message));
-  }
-  useEffect(load, []);
 
   async function add(event) {
     const file = event.target.files[0];
@@ -41,14 +37,14 @@ function Shelf({ onOpen }) {
       const form = new FormData();
       form.append('name', file.name.replace(/\.pdf$/i, '').replace(/[_]+/g, ' ').trim() || 'Book');
       form.append('file', file);
-      onOpen(await request('/api/books', { method: 'POST', body: form }));
+      onOpen(await change(() => request('/api/books', { method: 'POST', body: form }), '/api/books'));
     } catch (e) { setError(e.message); setUploading(false); }
   }
   async function remove() {
     setBusy(true);
     try {
       await request('/api/books/' + removing.id, { method: 'DELETE' });
-      setBooks(old => old.filter(book => book.id !== removing.id));
+      patch('/api/books', old => old.filter(book => book.id !== removing.id));
     } catch (e) { setError(e.message); }
     finally { setBusy(false); setRemoving(null); }
   }
@@ -56,7 +52,7 @@ function Shelf({ onOpen }) {
     <header><h1>Books</h1></header>
     <input ref={input} type="file" accept="application/pdf,.pdf" aria-label="Choose a PDF book" hidden onChange={add}/>
     <button className="primary add-book" disabled={uploading} onClick={() => input.current.click()}><Icon name="plus"/>{uploading ? 'Adding your book…' : 'Add book'}</button>
-    {error && <p role="alert">{error} {!books && <button className="secondary" onClick={load}>Reload</button>}</p>}
+    {error && <p role="alert">{error} {!books && <button className="secondary" onClick={() => { setError(''); reload(); }}>Reload</button>}</p>}
     {!books ? !error && <p role="status">Loading your books…</p> : !books.length ?
       <p className="empty">Add a German PDF. You learn the words of each page first, then read it.</p> :
       <ul className="shelf">{books.map(book => <li key={book.id}>
@@ -93,6 +89,8 @@ function Vocabulary({ page, onDone }) {
     try {
       await Promise.all([request('/api/book-words/' + card.id, json('POST', { missed, elapsed_ms })),
         new Promise(resolve => setTimeout(resolve, 240))]);
+      // The word joined the daily review and its deck.
+      forget(...CARDS);
       clearSession(SESSION);
       stop();
       const rest = queue.slice(1);
@@ -181,6 +179,7 @@ function Book({ place, onMove, onClose }) {
     setWanted(String(place.page));
     load();
     request('/api/books/' + place.book + '/position', json('POST', { page: place.page })).catch(() => {});
+    patch('/api/books', old => old.map(book => book.id === place.book ? { ...book, page: place.page } : book));
     window.scrollTo(0, 0);
     return () => { ++revision.current; clearTimeout(timer.current); };
   }, [path]);

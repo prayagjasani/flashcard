@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { colored } from './colors';
 import { request } from './library';
 import { isSame, readSession, saveSession } from './session';
+import { patch } from './store';
 
 function Steps({ stage, learned }) {
   if (!learned) return <div/>;
@@ -49,6 +50,7 @@ export default function SwipeCard({ card, next, nextDue, due, learned, busy, onS
     try {
       const saved = await request('/review/' + card.id + '/example', { method: 'POST' });
       setCreated(saved);
+      patch('/review', data => ({ ...data, words: data.words.map(w => w.id === card.id ? { ...w, line_de: saved.line_de, line_en: saved.line_en } : w) }));
     } catch { setFailed(true); }
     finally { setLoading(false); }
   }

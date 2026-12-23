@@ -60,7 +60,9 @@ for (const width of [390, 1280]) {
       await expect(navigation).toBeVisible();
       await expect(page.locator('.ui-brand')).toHaveCount(0);
       const navBounds = await navigation.boundingBox();
-      expect(Math.round(navBounds.y + navBounds.height)).toBe(900);
+      // A floating pill, clear of the edges.
+      expect(navBounds.y + navBounds.height).toBeLessThan(900);
+      expect(navBounds.x).toBeGreaterThan(0);
       if (name === 'create') {
         const actionBounds = await page.locator('#actionBar').boundingBox();
         expect(actionBounds.y + actionBounds.height).toBeLessThanOrEqual(navBounds.y);
@@ -70,9 +72,12 @@ for (const width of [390, 1280]) {
       await expect(page.locator('.loading-overlay.is-active')).toHaveCount(0);
       if (name !== 'flashcards') await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
       await page.evaluate(() => document.fonts.ready);
-      // Every tab label stays inside the bar.
-      const label = await navigation.locator('a.ui-nav-link span').first().boundingBox();
-      expect(label.y + label.height).toBeLessThanOrEqual(900);
+      for (const link of await navigation.locator('a.ui-nav-link').all()) {
+        const box = await link.boundingBox();
+        expect(box.width).toBeGreaterThanOrEqual(44);
+        expect(box.x).toBeGreaterThanOrEqual(navBounds.x);
+        expect(box.y + box.height).toBeLessThanOrEqual(navBounds.y + navBounds.height);
+      }
       if (name !== 'flashcards') expect(await page.locator('body').evaluate(el => getComputedStyle(el).fontFamily)).toContain('system-ui');
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       if (name === 'library') {
@@ -85,6 +90,24 @@ for (const width of [390, 1280]) {
     });
   }
 }
+
+test('the navigation bar shrinks while scrolling down and grows back', async ({ page }) => {
+  await page.setViewportSize({ width: 1268, height: 721 });
+  await mockData(page);
+  await page.goto('/static/react/index.html');
+  const bar = page.getByRole('navigation', { name: 'Main navigation' });
+  await expect(bar).toBeVisible();
+  const width = async () => Math.round((await bar.boundingBox()).width);
+  const full = await width();
+  await page.evaluate(() => { document.body.style.height = '3000px'; });
+  await page.mouse.wheel(0, 500);
+  await expect.poll(width).toBeLessThan(full);
+  const link = await bar.getByRole('link', { name: 'Stories' }).boundingBox();
+  await expect.poll(async () => Math.round((await bar.getByRole('link', { name: 'Stories' }).boundingBox()).width)).toBeGreaterThanOrEqual(44);
+  expect(link.y + link.height).toBeLessThanOrEqual(721);
+  await page.mouse.wheel(0, -100);
+  await expect.poll(width).toBe(full);
+});
 
 test('navigation progress loops during a pending page change and clears on arrival', async ({ page }) => {
   await mockData(page);

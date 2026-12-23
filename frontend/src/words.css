@@ -42,3 +42,9 @@
 .search + .level { border-radius:20px 20px 0 0; }
 .level:last-of-type { border-bottom:0; border-bottom-left-radius:20px; border-bottom-right-radius:20px; }
 .deck-list li + li > * { border-top:.5px solid var(--ui-line) !important; }
+.deck-levels .deck-open { text-decoration:none; color:inherit; padding-right:16px; }
+.deck-levels .deck-open > span { flex:1; }
+.deck-levels .deck-open > svg { width:18px; height:18px; color:var(--ui-faint); }
+.level-badge { flex:none; display:grid; place-items:center; width:42px; height:42px; border-radius:11px; background:var(--ui-tint-soft); color:var(--ui-tint); font-size:16px; font-weight:700; }
+.level-header { display:flex; align-items:center; gap:12px; margin-bottom:16px; }
+.ui-app .word-library .level-header h2 { margin:0; font-size:22px; }

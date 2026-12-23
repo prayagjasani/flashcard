@@ -25,6 +25,9 @@ router = APIRouter()
 # TTS configuration
 MAX_TTS_TEXT_LENGTH = 500  # Maximum characters for TTS input
 
+# The sound of a text does not change, so the browser may keep it for 30 days.
+AUDIO_CACHE = {"Cache-Control": "private, max-age=2592000"}
+
 # Helper access to tts key
 def _safe_tts_key(text: str, lang: str = "de") -> str:
     return _safe_tts_key_util(text, R2_BUCKET_NAME, lang)
@@ -45,17 +48,12 @@ def tts(text: str, lang: str = "de", slow: bool = False):
         if r2_client and R2_BUCKET_NAME:
             key = _safe_tts_key(text, lang)
             
-            # Check if exists
-            exists = True
             try:
-                r2_client.head_object(Bucket=R2_BUCKET_NAME, Key=key)
-            except ClientError as e:
-                code = e.response.get("Error", {}).get("Code")
-                exists = code not in ("404", "NoSuchKey", "NotFound")
-            
-            if exists:
                 obj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=key)
-                return StreamingResponse(obj["Body"], media_type="audio/mpeg")
+                return StreamingResponse(obj["Body"], media_type="audio/mpeg", headers=AUDIO_CACHE)
+            except ClientError as e:
+                if e.response.get("Error", {}).get("Code") not in ("404", "NoSuchKey", "NotFound"):
+                    raise
             
             # Generate and upload
             buf = io.BytesIO()
@@ -66,7 +64,7 @@ def tts(text: str, lang: str = "de", slow: bool = False):
                 Body=buf.getvalue(),
                 ContentType="audio/mpeg"
             )
-            return StreamingResponse(io.BytesIO(buf.getvalue()), media_type="audio/mpeg")
+            return StreamingResponse(io.BytesIO(buf.getvalue()), media_type="audio/mpeg", headers=AUDIO_CACHE)
         
         # No R2: just generate and stream
         buf = io.BytesIO()

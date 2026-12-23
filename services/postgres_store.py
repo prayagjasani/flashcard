@@ -7,14 +7,15 @@ import io
 import os
 from contextlib import contextmanager
 from functools import lru_cache
+from time import time
+from weakref import WeakKeyDictionary
 
 from fastapi import HTTPException
 from sqlalchemy import (MetaData, Table, Column, Integer, Text, ForeignKey,
                         UniqueConstraint, CheckConstraint, create_engine, select,
-                        func, text, delete, update)
-from sqlalchemy.exc import SQLAlchemyError, IntegrityError
+                        func, text, delete, update, event, inspect)
+from sqlalchemy.exc import DisconnectionError, SQLAlchemyError, IntegrityError
 from sqlalchemy.engine import make_url
-from sqlalchemy.pool import NullPool
 from utils import safe_deck_name
 
 metadata = MetaData()
@@ -43,10 +44,52 @@ def engine():
         raise HTTPException(503, 'PostgreSQL connection is not configured')
     try:
         url = make_url(raw).set(drivername='postgresql+psycopg')
-        # Neon already pools connections; avoid idle app-side pools on serverless hosts.
-        return create_engine(url, poolclass=NullPool, connect_args={'connect_timeout': 10}, hide_parameters=True)
+        # Opening a connection takes several round trips, so a few are kept open. Neon's own
+        # pooler does not support prepared statements that outlive a transaction.
+        created = create_engine(url, pool_size=5, max_overflow=10, hide_parameters=True, connect_args={
+            'connect_timeout': 10, 'prepare_threshold': None, 'keepalives_idle': 30})
+        check_idle(created)
+        return created
     except Exception:
         raise HTTPException(503, 'Invalid PostgreSQL configuration') from None
+
+
+# Neon stops after five idle minutes and drops its connections. Seconds without use:
+TRUST, REPLACE = 10, 240
+
+
+def check_idle(created):
+    """Test a connection that was idle for a while, and replace one that was idle for long."""
+    @event.listens_for(created, 'checkin')
+    def used(connection, record):
+        record.info['used'] = time()
+
+    @event.listens_for(created, 'checkout')
+    def check(connection, record, proxy):
+        idle = time() - record.info.get('used', time())
+        if idle < TRUST:
+            return
+        try:
+            alive = idle < REPLACE and created.dialect.do_ping(connection)
+        except Exception:
+            alive = False
+        if not alive:
+            raise DisconnectionError()  # The pool opens a new connection instead.
+
+
+# What was found once in each database. A missing table or import is looked up again.
+_found = WeakKeyDictionary()
+
+
+def has_table(conn, name):
+    known = _found.setdefault(conn.dialect, set())
+    if name in known:
+        return True
+    exists = inspect(conn).has_table(name)
+    # A table created in an open transaction could still be rolled back.
+    if exists and conn.get_execution_options().get('reading'):
+        known.add(name)
+    return exists
 
 
 def normalized(name):
@@ -74,11 +117,22 @@ def parse_csv(content):
 @contextmanager
 def transaction(write=False):
     try:
-        with engine().begin() as conn:
+        source = engine()
+        if not write and source.dialect.name == 'postgresql':
+            # Reading needs no BEGIN and COMMIT, which each cost a round trip.
+            source = source.execution_options(isolation_level='AUTOCOMMIT')
+        with source.begin() as conn:
+            conn = conn.execution_options(reading=not write)
             if write and conn.dialect.name == 'postgresql':
                 conn.execute(text('SELECT pg_advisory_xact_lock(74318021)'))
-            if conn.execute(select(state.c.value).where(state.c.key == 'ready')).scalar() != '1':
-                raise HTTPException(503, 'PostgreSQL library has not been imported and verified')
+            elif write and conn.dialect.name == 'sqlite':
+                # Previews and tests: one writer at a time too, from its first read on.
+                conn.exec_driver_sql('BEGIN IMMEDIATE')
+            known = _found.setdefault(conn.dialect, set())
+            if 'ready' not in known:
+                if conn.execute(select(state.c.value).where(state.c.key == 'ready')).scalar() != '1':
+                    raise HTTPException(503, 'PostgreSQL library has not been imported and verified')
+                known.add('ready')
             yield conn
     except IntegrityError:
         raise HTTPException(409, 'Name already exists or a referenced item changed') from None
@@ -101,10 +155,20 @@ def get_cards(name):
 
 def list_decks():
     with transaction() as conn:
-        return [dict(row) for row in conn.execute(
-            select(decks.c.name, decks.c.last_modified, func.count(cards.c.id).label('count'))
+        saved = {row.id: row for row in conn.execute(select(folders.c.id, folders.c.name, folders.c.parent_id))}
+
+        def path(folder_id):
+            names = []
+            while folder_id in saved and len(names) < len(saved):
+                names.insert(0, saved[folder_id].name)
+                folder_id = saved[folder_id].parent_id
+            return '/'.join(names)
+
+        # The folder a deck was imported from can tell its language level.
+        return [{'name': row['name'], 'last_modified': row['last_modified'], 'count': row['count'], 'folder': path(row['folder_id'])} for row in conn.execute(
+            select(decks.c.name, decks.c.last_modified, decks.c.folder_id, func.count(cards.c.id).label('count'))
             .select_from(decks.outerjoin(cards, cards.c.deck_id == decks.c.id))
-            .group_by(decks.c.id, decks.c.name, decks.c.last_modified)
+            .group_by(decks.c.id, decks.c.name, decks.c.last_modified, decks.c.folder_id)
             .order_by(decks.c.last_modified.desc().nulls_last(), decks.c.id)
         ).mappings()]
 

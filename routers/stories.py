@@ -21,6 +21,7 @@ from services.storage import (
     story_audio_prefix as _story_audio_prefix,
     get_stories_index,
     update_stories_index,
+    _stories_index_lock,
     remove_from_stories_index,
     stories_index_key
 )
@@ -134,14 +135,15 @@ def rebuild_stories_index():
 def list_stories():
     """List all available generated stories using index."""
     cached = get_cached("stories_list", 60)
-    if cached:
+    if cached is not None:
         return {"stories": cached}
     
-    stories = get_stories_index()
-    if not stories:
-        stories = _rebuild_stories_index_internal()
-    
-    set_cached("stories_list", stories)
+    # Holding the lock means a story saved meanwhile cannot be hidden by this older list.
+    with _stories_index_lock:
+        stories = get_stories_index()
+        if not stories:
+            stories = _rebuild_stories_index_internal()
+        set_cached("stories_list", stories)
     return {"stories": stories}
 
 @router.get("/story/generate")

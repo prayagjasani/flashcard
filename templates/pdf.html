@@ -829,8 +829,8 @@
             line-clamp: 2;
         }
     </style>
-    <link rel="stylesheet" href="/static/css/app-theme.css?v=3">
-    <script defer src="/static/js/app-shell.js?v=2"></script>
+    <link rel="stylesheet" href="/static/css/app-theme.css?v=4">
+    <script defer src="/static/js/app-shell.js?v=4"></script>
     <script src="/static/js/dialogs.js?v=1"></script>
 </head>
 
@@ -1872,18 +1872,21 @@
             movePdfModal.setAttribute('aria-hidden', 'false');
         }
 
+        // A new upload gets a new address, so the browser can keep files it already has.
+        const version = item => item.last_modified ? '&v=' + encodeURIComponent(item.last_modified) : '';
+
         function buildPdfUrl(item) {
             const file = item.file || '';
             if (!file) return '';
             const key = file.startsWith('/') ? file.slice(1) : file;
-            return `/r2/get?key=${encodeURIComponent(key)}`;
+            return `/r2/get?key=${encodeURIComponent(key)}${version(item)}`;
         }
 
         function buildPdfThumbUrl(item) {
             const t = item.thumb || '';
             if (!t) return '';
             const key = t.startsWith('/') ? t.slice(1) : t;
-            return `/r2/get?key=${encodeURIComponent(key)}`;
+            return `/r2/get?key=${encodeURIComponent(key)}${version(item)}`;
         }
 
         function renderPdfList() {

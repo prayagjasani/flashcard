@@ -88,10 +88,11 @@ def debug_r2_config():
     return config_info
 
 @router.get("/r2/get")
-def r2_get(key: str):
+def r2_get(key: str, v: str | None = None):
     """Stream an object from Cloudflare R2 by key.
     
-    Key must start with an allowed prefix for security.
+    Key must start with an allowed prefix for security. An address with a version (v)
+    changes with its file, so the browser may keep the answer.
     """
     if not r2_client or not R2_BUCKET_NAME:
         raise HTTPException(status_code=400, detail="Cloudflare R2 is not configured")
@@ -114,7 +115,8 @@ def r2_get(key: str):
         obj = r2_client.get_object(Bucket=R2_BUCKET_NAME, Key=key)
         stream = obj["Body"]
         content_type = obj.get("ContentType", "application/octet-stream")
-        return StreamingResponse(stream, media_type=content_type)
+        headers = {"Cache-Control": "private, max-age=31536000, immutable"} if v else None
+        return StreamingResponse(stream, media_type=content_type, headers=headers)
     except ClientError as e:
         code = e.response.get("Error", {}).get("Code")
         if code in ("404", "NoSuchKey", "NotFound"):

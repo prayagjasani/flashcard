@@ -6,7 +6,7 @@ from time import time
 
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import BigInteger, Column, Integer, Table, Text, and_, case, func, inspect, select
+from sqlalchemy import BigInteger, Column, Integer, Table, Text, and_, case, func, select
 
 from services import postgres_store as db
 
@@ -237,7 +237,7 @@ def prepare_colors(payload: Upcoming):
     c, x, p = review_cards().c, examples.c, line_pairs.c
 
     def saved(conn, lines):
-        if not inspect(conn).has_table(line_pairs.name):
+        if not db.has_table(conn, line_pairs.name):
             return {}
         rows = conn.execute(select(line_pairs).where(p.line_de.in_([de for de, _ in lines])))
         return {(row.line_de, row.line_en): json.loads(row.pairs) for row in rows}

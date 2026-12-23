@@ -383,6 +383,9 @@ for (const width of [320, 390, 1280]) test('library words and decks at ' + width
 
   await page.getByRole('button', {name: 'Decks', exact: true}).click();
   expect(new URL(page.url()).hash).toBe('#decks');
+  await expect(page.locator('.deck-levels span')).toHaveText(['A1 Beginner1 deck', 'A2 ElementaryNo decks yet', 'B1 IntermediateNo decks yet', 'Other decks1 deck']);
+  await page.screenshot({path: info.outputPath('levels.png')});
+  await page.getByRole('link', {name: 'A1 Beginner'}).click();
   await expect(page.getByRole('link', {name: 'Add deck'})).toHaveAttribute('href', '/create');
   await expect(page.getByRole('link', {name: 'Edit A1 & Food'})).toHaveAttribute('href', '/edit?deck=A1%20%26%20Food');
   await page.screenshot({path: info.outputPath('decks.png')});
@@ -399,9 +402,34 @@ for (const width of [320, 390, 1280]) test('library words and decks at ' + width
 });
 
 test('library opens on decks and still works when words fail', async ({page}) => {
-  await openLibrary(page, { hash: '#decks', words: { status: 503, json: { detail: 'PostgreSQL is unavailable' } } });
-  await expect(page.locator('.deck-list li')).toHaveCount(2);
+  await openLibrary(page, { hash: '#decks/Other', words: { status: 503, json: { detail: 'PostgreSQL is unavailable' } } });
+  await expect(page.locator('.deck-list li')).toHaveCount(1);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await page.getByRole('button', {name: 'My words'}).click();
   await expect(page.getByRole('alert')).toContainText('PostgreSQL is unavailable');
+});
+
+test('decks are grouped by language level', async ({page}) => {
+  await openLibrary(page, { hash: '#decks', decks: { json: [
+    { name: 'A1_Food', count: 8 }, { name: 'Verben_a1', count: 2 }, { name: 'B2-Arbeit', count: 1 },
+    { name: 'Kitchen', count: 4, folder: 'A2/Haus' }, { name: 'Vitamin_B12', count: 3, folder: '' },
+  ] } });
+  const levels = page.locator('.deck-levels span'), names = page.locator('.deck-list .deck-open span');
+  await expect(levels).toHaveText(['A1 Beginner2 decks', 'A2 Elementary1 deck', 'B1 IntermediateNo decks yet', 'B2 Upper intermediate1 deck', 'Other decks1 deck']);
+  await page.getByRole('link', {name: 'A1 Beginner'}).click();
+  await expect(page).toHaveURL(/#decks\/A1$/);
+  await expect(names).toHaveText(['A1 Food8 cards', 'Verben a12 cards']);
+  await page.goBack();
+  await expect(levels).toHaveCount(5);
+  await page.getByRole('link', {name: 'A2 Elementary'}).click();
+  await expect(names).toHaveText(['Kitchen4 cards']);
+  await page.reload();
+  await expect(names).toHaveText(['Kitchen4 cards']);
+  await page.getByRole('link', {name: 'Back to levels'}).click();
+  await page.getByRole('link', {name: 'B1 Intermediate'}).click();
+  await expect(page.getByText('No decks yet. Start a deck’s name with B1')).toBeVisible();
+  await page.getByRole('link', {name: 'Back to levels'}).click();
+  // Searching from the levels looks through every deck.
+  await page.getByRole('searchbox').fill('i');
+  await expect(names).toHaveText(['B2-Arbeit1 card', 'Kitchen4 cards', 'Vitamin B123 cards']);
 });

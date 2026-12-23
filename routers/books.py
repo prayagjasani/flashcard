@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel, Field
-from sqlalchemy import Column, ForeignKey, Integer, Table, Text, UniqueConstraint, and_, func, inspect, select
+from sqlalchemy import Column, ForeignKey, Integer, Table, Text, UniqueConstraint, and_, func, select
 
 from routers.pdfs import _PDF_RENDER_LOCK, pdfium
 from routers.reviews import examples, record, review_cards, reviewable, shared_progress
@@ -62,7 +62,7 @@ def storage():
 
 def find_book(conn, book_id):
     book = None
-    if inspect(conn).has_table('fc_books'):
+    if db.has_table(conn, 'fc_books'):
         book = conn.execute(select(books).where(books.c.id == book_id)).first()
     if not book:
         raise HTTPException(404, 'Book not found')
@@ -86,7 +86,7 @@ def image_key(book, number):
 def list_books():
     with db.transaction() as conn:
         # The tables are created with the first book.
-        if not inspect(conn).has_table('fc_books'):
+        if not db.has_table(conn, 'fc_books'):
             return []
         b = books.c
         return [dict(row) for row in conn.execute(
@@ -313,7 +313,7 @@ def answer(word_id: int, payload: Answer):
     with db.transaction(write=True) as conn:
         w = words.c
         word = None
-        if inspect(conn).has_table('fc_book_words'):
+        if db.has_table(conn, 'fc_book_words'):
             word = conn.execute(select(words).where(w.id == word_id)).first()
         if not word:
             raise HTTPException(404, 'Word not found')

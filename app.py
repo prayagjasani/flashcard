@@ -58,8 +58,20 @@ app.include_router(videos.router)
 app.include_router(habits.router)
 app.include_router(books.router)
 
+class CachedStatic(StaticFiles):
+    """Fonts and files with a version in their address do not have to be asked for on every page."""
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code in (200, 304):
+            if path.replace("\\", "/").startswith("fonts/"):
+                response.headers["Cache-Control"] = "public, max-age=2592000"
+            elif scope.get("query_string", b"").startswith(b"v="):
+                response.headers["Cache-Control"] = "public, max-age=600, stale-while-revalidate=86400"
+        return response
+
+
 # Mount Static
-app.mount("/static", StaticFiles(directory="static"), name="static")
+app.mount("/static", CachedStatic(directory="static"), name="static")
 
 if __name__ == "__main__":
     host = os.getenv("HOST", "0.0.0.0")

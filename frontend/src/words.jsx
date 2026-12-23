@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { deckTitle, request } from './library';
+import React, { useEffect, useState } from 'react';
+import { deckLevel, deckTitle, LEVELS, levelLink, rememberLevel } from './library';
+import { useData } from './store';
 import { DeckDialog } from './dialogs';
 import { Icon } from './ui';
 import './words.css';
@@ -51,72 +52,74 @@ function Words({ data }) {
   return <section className="words" aria-label="My words">
     <Search label="Search German or English" value={query} onChange={setQuery}/>
     {!levels.length && <p className="empty">No matching words.</p>}
-    {levels.map(level => <Level key={level.title} level={level} now={data.now} searching={!!text}/>)}
+    {levels.map(level => <Level key={level.title} level={level} now={Date.now() / 1000 + data.offset} searching={!!text}/>)}
     {data.skipped > 0 && !text && <p className="skipped">{data.skipped} {data.skipped === 1 ? 'card is' : 'cards are'} not in daily review because {data.skipped === 1 ? 'it looks' : 'they look'} like a full sentence or grammar exercise. You can still practice from Decks.</p>}
   </section>;
 }
 
-function Decks({ decks }) {
+// "#decks" shows the levels and "#decks/A1" the decks of one level, so the browser's Back button works too.
+function place() {
+  const [section, level] = location.hash.slice(1).split('/');
+  return section === 'decks' ? { section, level: level in LEVELS || level === 'Other' ? level : '' } : { section: 'words', level: '' };
+}
+
+const amount = (number, word) => number + ' ' + word + (number === 1 ? '' : 's');
+
+function Levels({ decks }) {
+  const shown = [...Object.keys(LEVELS), 'Other'].map(level => ({ level, decks: decks.filter(d => deckLevel(d) === level) }))
+    // The first three levels are always listed, the others once they have a deck.
+    .filter(({ level, decks }) => decks.length || ['A1', 'A2', 'B1'].includes(level));
+  return <ul className="deck-list deck-levels">{shown.map(({ level, decks }) => <li key={level}>
+    <a className="deck-open" href={levelLink(level)}><b className="level-badge" aria-hidden="true">{level === 'Other' ? <Icon name="cards"/> : level}</b>
+      <span>{level === 'Other' ? 'Other decks' : level + ' ' + LEVELS[level]}<small>{decks.length ? amount(decks.length, 'deck') : 'No decks yet'}</small></span><Icon name="next"/></a>
+  </li>)}</ul>;
+}
+
+function Decks({ decks, level }) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(null);
-  const matches = decks.filter(d => (d.name + ' ' + deckTitle(d.name)).toLowerCase().includes(query.trim().toLowerCase()));
+  useEffect(() => { setQuery(''); scrollTo(0, 0); rememberLevel(level); }, [level]);
+  const text = query.trim().toLowerCase();
+  const inside = level ? decks.filter(d => deckLevel(d) === level) : decks;
+  const matches = inside.filter(d => (d.name + ' ' + deckTitle(d.name)).toLowerCase().includes(text));
+  // Searching from the list of levels looks through every deck.
+  const browsing = !level && !text && decks.length > 0;
   return <section aria-label="Decks">
+    {level && <div className="level-header"><a className="secondary round" href={levelLink()} aria-label="Back to levels"><Icon name="back"/></a>
+      <h2>{level === 'Other' ? 'Other decks' : level + ' ' + LEVELS[level]}</h2></div>}
     <a className="primary add-deck" href="/create"><Icon name="plus"/>Add deck</a>
-    {decks.length > 0 && <Search label="Find a deck" value={query} onChange={setQuery}/>}
-    {!matches.length && <p className="empty">{decks.length ? 'No matching decks.' : 'No decks yet.'}</p>}
-    <ul className="deck-list">{matches.map(d => <li key={d.name}>
+    {inside.length > 0 && <Search label="Find a deck" value={query} onChange={setQuery}/>}
+    {!matches.length && <p className="empty">{inside.length ? 'No matching decks.' : level in LEVELS ? 'No decks yet. Start a deck’s name with ' + level + ' to see it here.' : 'No decks yet.'}</p>}
+    {browsing ? <Levels decks={decks}/> : <ul className="deck-list">{matches.map(d => <li key={d.name}>
       <button className="deck-open" onClick={() => setSelected(d.name)}><Icon name="cards"/><span>{deckTitle(d.name)}{d.count !== undefined && <small>{d.count} {d.count === 1 ? 'card' : 'cards'}</small>}</span></button>
       <a className="deck-edit" href={'/edit?deck=' + encodeURIComponent(d.name)} aria-label={'Edit ' + deckTitle(d.name)}><Icon name="edit"/></a>
-    </li>)}</ul>
+    </li>)}</ul>}
     {selected && <DeckDialog deck={selected} onClose={() => setSelected(null)}/>}
   </section>;
 }
 
 export default function Library() {
-  const [section, setSection] = useState(location.hash === '#decks' ? 'decks' : 'words');
-  const [content, setContent] = useState({});
-  const [errors, setErrors] = useState({});
-  const revision = useRef(0);
-
-  function load() {
-    const id = ++revision.current;
-    // Words and decks load separately so one failure never hides the other.
-    for (const [key, path] of [['words', '/review'], ['decks', '/decks']]) {
-      request(path).then(result => {
-        if (!Array.isArray(key === 'words' ? result.words : result)) throw new Error('Unable to load your ' + key + '.');
-        if (id !== revision.current) return;
-        setContent(old => ({ ...old, [key]: result }));
-        setErrors(old => ({ ...old, [key]: '' }));
-      }).catch(e => { if (id === revision.current) setErrors(old => ({ ...old, [key]: e.message })); });
-    }
-  }
+  const [{ section, level }, setPlace] = useState(place);
+  // Words and decks load separately so one failure never hides the other.
+  const content = { words: useData('/review'), decks: useData('/decks') };
   useEffect(() => {
-    load();
-    function resume() { if (!document.hidden) load(); }
-    function restore(e) { if (e.persisted) load(); }
-    function hash() { setSection(location.hash === '#decks' ? 'decks' : 'words'); }
-    document.addEventListener('visibilitychange', resume);
-    window.addEventListener('pageshow', restore);
+    function hash() { setPlace(place()); }
     window.addEventListener('hashchange', hash);
-    return () => {
-      document.removeEventListener('visibilitychange', resume);
-      window.removeEventListener('pageshow', restore);
-      window.removeEventListener('hashchange', hash);
-    };
+    return () => window.removeEventListener('hashchange', hash);
   }, []);
 
   function choose(key) {
-    setSection(key);
+    setPlace({ section: key, level: '' });
     // Keep the section when returning from the editor or a study mode.
     history.replaceState(history.state, '', '#' + key);
   }
-  const data = content[section], error = errors[section];
+  const { data, error, reload } = content[section];
   return <main id="ui-main" className="review word-library">
     <header><h1>Library</h1></header>
     <div className="lists sections">{sections.map(([key, label]) =>
       <button key={key} aria-pressed={section === key} onClick={() => choose(key)}>{label}</button>)}</div>
-    {error && <p role="alert">{error} <button className="secondary" onClick={load}>Reload</button></p>}
-    {data ? section === 'words' ? <Words data={data}/> : <Decks decks={data}/> :
+    {error && <p role="alert">{error} <button className="secondary" onClick={() => reload()}>Reload</button></p>}
+    {data ? section === 'words' ? <Words data={data}/> : <Decks decks={data} level={level}/> :
       !error && <p role="status">Loading your {section}…</p>}
   </main>;
 }

@@ -7,6 +7,7 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 from dotenv import load_dotenv
 from fastapi import HTTPException
+from services.cache import invalidate_cache
 from utils import safe_deck_name
 
 # Logger for storage operations
@@ -136,6 +137,7 @@ def update_stories_index(new_story_meta: dict):
             )
         except Exception as e:
             logger.error(f"Failed to update stories index: {e}")
+        invalidate_cache("stories_list")
 
 def remove_from_stories_index(deck: str):
     """Remove a story from the index (thread-safe)."""
@@ -157,3 +159,4 @@ def remove_from_stories_index(deck: str):
                 )
             except Exception as e:
                 logger.error(f"Failed to remove from stories index: {e}")
+        invalidate_cache("stories_list")

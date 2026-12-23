@@ -43,10 +43,12 @@
     const rules = document.createElement('script');
     rules.type = 'speculationrules';
     rules.id = 'app-speculation-rules';
+    // Screens of the React app open without loading a page, so preparing them would only cost requests.
+    const pages = document.getElementById('root') ? ['/pdf', '/video', '/story'] : '/*';
     rules.textContent = JSON.stringify({
       prerender: [{
         where: { and: [
-          { href_matches: '/*' },
+          { href_matches: pages },
           { not: { href_matches: '/static/*' } },
           { not: { selector_matches: '[download], [target=_blank], [data-no-prerender]' } },
         ] },
@@ -72,9 +74,9 @@
       this.innerHTML = `<a class="ui-skip-link" href="#ui-main">Skip to content</a>
         <nav class="ui-navigation" aria-label="Main navigation">
           <div class="ui-nav-links">${[
-            ['learn', 'Learn', '/', '#58b614'], ['library', 'Library', '/library', '#1899d6'],
-            ['pdf', 'PDF', '/pdf', '#d6a300'], ['video', 'Video', '/video', '#e67e66'], ['story', 'Stories', '/story', '#9069cd'],
-          ].map(([key, title, href, color]) => `<a class="ui-nav-link" href="${href}" aria-label="${title}" style="--nav-color:${color}" ${key === page ? 'aria-current="page"' : ''}>${icon(key)}<span class="ui-nav-label-${key}">${title}</span></a>`).join('')}</div>
+            ['learn', 'Learn', '/'], ['library', 'Library', '/library'],
+            ['pdf', 'PDF', '/pdf'], ['video', 'Video', '/video'], ['story', 'Stories', '/story'],
+          ].map(([key, title, href]) => `<a class="ui-nav-link" href="${href}" aria-label="${title}" title="${title}" ${key === page ? 'aria-current="page"' : ''}>${icon(key)}<span class="ui-nav-label-${key}">${title}</span></a>`).join('')}</div>
         </nav>`;
 
       // Pre-warm route when hovering or touching any navigation link
@@ -94,16 +96,23 @@
       });
     }
   }
+  // The bar shrinks while scrolling down and grows back when scrolling up or at the top.
+  const compact = on => document.querySelectorAll('.ui-navigation').forEach(bar => bar.classList.toggle('is-compact', on));
+  let lastScroll = 0;
+  window.addEventListener('scroll', () => {
+    // Clamped, so the bounce at either end of the page on iOS does not count as scrolling.
+    const y = Math.max(0, Math.min(window.scrollY, document.documentElement.scrollHeight - window.innerHeight));
+    if (y > 10 && Math.abs(y - lastScroll) < 8) return;
+    compact(y > 10 && y > lastScroll);
+    lastScroll = y;
+  }, { passive: true });
+  document.addEventListener('focusin', event => { if (event.target.matches?.('.ui-nav-link:focus-visible')) compact(false); });
   if (!customElements.get('study-navigation')) customElements.define('study-navigation', StudyNavigation);
 
-  // Warm navigation targets and their initial data only from the home screen.
-  // Destinations render these localStorage values immediately, then refresh quietly.
-  let isPreloading = false;
-  function preloadHomeNavigation() {
-    if (isPreloading || location.pathname !== '/' || new URLSearchParams(location.search).has('mode') || new URLSearchParams(location.search).has('deck')) return;
-    isPreloading = true;
-
-    ['/library', '/create', '/pdf', '/video', '/story'].forEach(path => {
+  // Fetch the three separate pages early from the React app, which also prepares their data (store.js).
+  function preloadPages() {
+    if (!document.getElementById('root') || document.prerendering) return;
+    ['/pdf', '/video', '/story'].forEach(path => {
       if (document.querySelector(`link[rel="prefetch"][href="${path}"]`)) return;
       const link = document.createElement('link');
       link.rel = 'prefetch';
@@ -111,32 +120,9 @@
       link.as = 'document';
       document.head.appendChild(link);
     });
-
-    const backgroundFetch = (url, save) => fetch(url, { priority: 'low' })
-      .then(response => response.ok ? response.json() : null)
-      .then(data => { if (data !== null) save(data); })
-      .catch(() => {});
-    const saveLocal = (key, value) => {
-      try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
-    };
-    const saveBoth = (sessionKey, localKey, value) => {
-      const json = JSON.stringify(value);
-      try { sessionStorage.setItem(sessionKey, json); } catch (e) {}
-      try { localStorage.setItem(localKey, json); } catch (e) {}
-    };
-
-    // The home screen loads /home-data itself. Preload the other destinations' data.
-    backgroundFetch('/pdfs', data => { if (Array.isArray(data)) saveLocal('pdfs_cache', data); });
-    backgroundFetch('/pdf/folders', data => { if (Array.isArray(data.folders)) saveLocal('pdf_folders_cache', { folders: data.folders }); });
-    backgroundFetch('/videos', data => { if (Array.isArray(data.videos)) saveLocal('videos_cache', data.videos); });
-    backgroundFetch('/stories/list', data => { if (Array.isArray(data.stories)) saveBoth('cached_stories', 'cached_stories', data.stories); });
-    backgroundFetch('/decks', data => { if (Array.isArray(data)) saveBoth('cached_decks_for_stories', 'cached_decks_for_stories', data); });
   }
 
-  const schedulePreload = () => {
-    // Start as soon as the initial document is usable; each request is low priority.
-    setTimeout(preloadHomeNavigation, 100);
-  };
+  const schedulePreload = () => { setTimeout(preloadPages, 100); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', schedulePreload, { once: true });
   else schedulePreload();
 

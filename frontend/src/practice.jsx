@@ -2,13 +2,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import SwipeCard from './SwipeCard';
 import Summary from './Summary';
 import { preloadAudio, useSpeaker } from './audio';
-import { deckLink, deckTitle, request } from './library';
+import { deckLink, deckTitle, lastLevelLink, request } from './library';
+import { change, load as loadData, peek, useData } from './store';
 import { clearSession } from './session';
 import { Icon, Modal } from './ui';
 import './review.css';
 import './practice.css';
 
 const SESSION = 'practice_session', ROUND = 5;
+const LINES_AGE = 600000; // Lines only change here or when their deck is edited.
 
 export function shuffled(list) {
   const result = [...list];
@@ -21,20 +23,32 @@ export function shuffled(list) {
 
 // Loads the cards of one or more decks. Each card gets a key for this visit.
 export function useCards(names) {
-  const [state, setState] = useState({ cards: null, error: '' });
   const wanted = names.join('\n');
-  const revision = useRef(0);
-  function load() {
+  const paths = wanted ? wanted.split('\n').map(name => deckLink('/cards', name)) : [];
+  const revision = useRef(0), shown = useRef('');
+  // The same cards keep their place, so a quiet refresh never restarts a session.
+  function known() {
+    const lists = paths.map(peek);
+    if (!lists.length || !lists.every(Boolean)) return null;
+    shown.current = JSON.stringify(lists);
+    return lists.flat().map((card, id) => ({ ...card, id, due: 0, stage: 0 }));
+  }
+  const [state, setState] = useState(() => ({ cards: known(), error: '' }));
+  function load(quiet) {
     const id = ++revision.current;
-    setState({ cards: null, error: '' });
+    if (!quiet) setState({ cards: null, error: '' });
     if (!wanted) return;
-    Promise.all(wanted.split('\n').map(name => request(deckLink('/cards', name)))).then(lists => {
-      if (id !== revision.current) return;
-      if (!lists.every(Array.isArray)) throw new Error('Unable to load this deck.');
-      setState({ cards: lists.flat().map((card, id) => ({ ...card, id, due: 0, stage: 0 })), error: '' });
+    Promise.all(paths.map(path => loadData(path, { force: !quiet }))).then(lists => {
+      if (id !== revision.current || (quiet && shown.current === JSON.stringify(lists))) return;
+      setState({ cards: known(), error: '' });
     }).catch(e => { if (id === revision.current) setState({ cards: null, error: e.message }); });
   }
-  useEffect(() => { load(); return () => { ++revision.current; }; }, [wanted]);
+  const opened = useRef(wanted);
+  useEffect(() => {
+    if (opened.current !== wanted) { opened.current = wanted; setState({ cards: known(), error: '' }); }
+    load(paths.every(peek));
+    return () => { ++revision.current; };
+  }, [wanted]);
   return { ...state, load };
 }
 
@@ -48,7 +62,7 @@ function useSetting(key, fallback) {
 
 export function Header({ title, children }) {
   return <header className="deck-header">
-    <a className="secondary round" href="/library#decks" aria-label="Back to decks"><Icon name="back"/></a>
+    <a className="secondary round" href={lastLevelLink()} aria-label="Back to decks"><Icon name="back"/></a>
     <h1>{title}</h1>{children}
   </header>;
 }
@@ -68,7 +82,7 @@ function Practice({ deck, name, children }) {
   return <main id="ui-main" className="review practice">
     <Header title={deck ? deckTitle(deck) : name}/>
     {!deck ? <p className="empty">Choose a deck in your <a href="/library#decks">Library</a> to start.</p> :
-      error ? <p role="alert">{error} <button className="secondary" onClick={load}>Reload</button></p> :
+      error ? <p role="alert">{error} <button className="secondary" onClick={() => load()}>Reload</button></p> :
       !cards ? <p role="status">Loading your cards…</p> :
       !cards.length ? <p className="empty">This deck has no cards yet. <a href={deckLink('/edit', deck)}>Add some</a>.</p> : children(cards)}
   </main>;
@@ -80,15 +94,13 @@ function useClock() {
 }
 
 function DeckPicker({ chosen, onClose, onChoose }) {
-  const [decks, setDecks] = useState(null);
-  const [error, setError] = useState('');
+  const { data: decks, error } = useData('/decks');
   const [picked, setPicked] = useState(new Set(chosen));
-  useEffect(() => { request('/decks').then(setDecks).catch(e => setError(e.message)); }, []);
   function toggle(name) {
     setPicked(old => { const next = new Set(old); next.has(name) ? next.delete(name) : next.add(name); return next; });
   }
   return <Modal title="Choose decks" onClose={onClose}>
-    {error ? <p role="alert">{error}</p> : !decks ? <p role="status">Loading your decks…</p> :
+    {error && !decks ? <p role="alert">{error}</p> : !decks ? <p role="status">Loading your decks…</p> :
       <ul className="deck-picker">{decks.map(deck => <li key={deck.name}><Toggle checked={picked.has(deck.name)} onChange={() => toggle(deck.name)}>{deckTitle(deck.name)}</Toggle></li>)}</ul>}
     <div className="dialog-actions"><button className="primary" disabled={!picked.size} onClick={() => onChoose([...picked])}>
       Practice {picked.size === 1 ? '1 deck' : picked.size + ' decks'}</button></div>
@@ -121,7 +133,7 @@ export function Flashcards() {
     // Example lines are optional, so cards never wait for them.
     let current = true;
     setLines(new Map());
-    for (const deck of decks) request(deckLink('/lines/generate', deck)).then(({ items }) => {
+    for (const deck of decks) loadData(deckLink('/lines/generate', deck), { age: LINES_AGE }).then(({ items }) => {
       if (current) setLines(old => new Map([...old, ...(items || []).filter(item => item.line_de).map(item => [item.de + '\n' + item.en, item])]));
     }).catch(() => {});
     return () => { current = false; };
@@ -162,7 +174,7 @@ export function Flashcards() {
     <Header title={title}><button className="secondary" onClick={() => setPicking(true)}><Icon name="cards"/>Decks</button></Header>
     {picking && <DeckPicker chosen={decks} onClose={() => setPicking(false)} onChoose={choose}/>}
     {!decks.length ? <p className="empty">Choose one or more decks to practice.</p> :
-      error ? <p role="alert">{error} <button className="secondary" onClick={load}>Reload</button></p> :
+      error ? <p role="alert">{error} <button className="secondary" onClick={() => load()}>Reload</button></p> :
       !cards || (cards.length > 0 && !session) ? <p role="status">Loading your cards…</p> :
       !cards.length ? <p className="empty">No cards here yet. <a href={deckLink('/edit', decks[0])}>Add some</a>.</p> :
       !card ? <Summary title="Deck finished!" right={session.total - session.missed.length} total={session.total} seconds={clock.seconds()}
@@ -336,7 +348,10 @@ export function Lines({ deck }) {
     setAsking(false);
     setItems(null);
     setError('');
-    request(deckLink('/lines/generate' + (refresh ? '?refresh=1' : ''), deck)).then(result => setItems(result.items || [])).catch(e => setError(e.message));
+    const path = deckLink('/lines/generate', deck);
+    // New lines replace the saved ones, so what was known about them is dropped.
+    (refresh ? change(() => request(deckLink('/lines/generate?refresh=1', deck)), path) : loadData(path, { age: LINES_AGE }))
+      .then(result => setItems(result.items || [])).catch(e => setError(e.message));
   }
   useEffect(() => { if (deck) load(); }, [deck]);
   const ready = (items || []).filter(item => item.line_de);

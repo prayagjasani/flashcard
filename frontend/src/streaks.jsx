@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Modal } from './ui';
 import { request } from './library';
+import { patch, useData } from './store';
 import './streaks.css';
 
-const CACHE_KEY = 'flashcard_habits_cache_v1';
 const ICON_PATHS = {
   cards: <><rect x="7" y="6" width="13" height="15" rx="2" /><path d="M4 17V4a1 1 0 0 1 1-1h11" /></>,
   book: <path d="M12 5v16M12 5C9 3 6 3 3 4v15c3-1 6-1 9 2 3-3 6-3 9-2V4c-3-1-6-1-9 1Z" />,
@@ -47,8 +47,6 @@ export function streakStats(done, today) {
 }
 
 const dayLabel = n => `${n} day${n === 1 ? '' : 's'}`;
-const readCache = () => { try { const v = JSON.parse(localStorage.getItem(CACHE_KEY)); return Array.isArray(v) ? v : null; } catch { return null; } };
-const writeCache = habits => { try { localStorage.setItem(CACHE_KEY, JSON.stringify(habits)); } catch {} };
 
 function HabitForm({ habit, onClose, onSaved, onDeleted }) {
   const [name, setName] = useState(habit?.name || '');
@@ -91,9 +89,10 @@ function HabitForm({ habit, onClose, onSaved, onDeleted }) {
 }
 
 export default function Streaks() {
-  const [habits, setHabits] = useState(readCache);
-  const [loading, setLoading] = useState(() => !habits);
-  const [error, setError] = useState('');
+  const { data, error: loadError, reload } = useData('/habits');
+  const habits = data?.habits;
+  const [failed, setError] = useState('');
+  const error = failed || loadError, loading = !habits && !error;
   const [mode, setMode] = useState('current');
   const [editing, setEditing] = useState(null);
   const [today, setToday] = useState(() => isoDay(new Date()));
@@ -103,14 +102,9 @@ export default function Streaks() {
     document.addEventListener('visibilitychange', tick);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick); };
   }, []);
-  async function load() {
-    setError(''); if (!habits) setLoading(true);
-    try { const data = await request('/habits'); setHabits(data.habits); writeCache(data.habits); }
-    catch (err) { setError(err.message); }
-    finally { setLoading(false); }
-  }
-  useEffect(() => { load(); }, []);
-  const update = fn => setHabits(prev => { const next = fn(prev || []); writeCache(next); return next; });
+  function load() { setError(''); reload(); }
+  // Without a list there is nothing to change yet, so it is loaded instead.
+  const update = fn => habits ? patch('/habits', data => ({ ...data, habits: fn(data.habits) })) : reload();
 
   async function toggle(habit) {
     const done = !streakStats(habit.done, today).doneToday;

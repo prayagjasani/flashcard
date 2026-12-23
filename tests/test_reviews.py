@@ -205,6 +205,12 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(self.client.get('/cards?deck=One').json(), [])
         self.assertEqual({d['name']: d['count'] for d in self.client.get('/decks').json()}, {'One': 0, 'Two': 1})
 
+    def test_decks_name_their_saved_folder(self):
+        with db.transaction() as conn:
+            conn.execute(db.folders.insert(), [dict(id=1, name='A2', parent_id=None), dict(id=2, name='Haus', parent_id=1)])
+            conn.execute(db.update(db.decks).where(db.decks.c.name == 'One').values(folder_id=2))
+        self.assertEqual({d['name']: d['folder'] for d in self.client.get('/decks').json()}, {'One': 'A2/Haus', 'Two': ''})
+
     def test_deck_names_stay_unique(self):
         self.assertEqual(self.client.post('/deck/create', json={'name': 'One', 'data': 'a,b'}).status_code, 409)
         rename = lambda new: self.client.post('/deck/rename', json={'old_name': 'One', 'new_name': new}).status_code

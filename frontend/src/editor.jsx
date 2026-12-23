@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSpeaker } from './audio';
-import { deckKey, deckLink, deckTitle, post, readCards, request, toCsv } from './library';
+import { deckKey, deckLink, deckTitle, post, readCards, toCsv } from './library';
+import { askBeforeLeaving, navigate } from './router';
+import { CARDS, change, load as loadData, peek, put } from './store';
 import { Header } from './practice';
 import { Icon, Modal } from './ui';
 import './review.css';
@@ -39,7 +41,8 @@ export function CreateDeck() {
   useEffect(() => {
     const warn = e => { if (dirty.current) e.preventDefault(); };
     window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
+    const stop = askBeforeLeaving(() => dirty.current);
+    return () => { stop(); window.removeEventListener('beforeunload', warn); };
   }, []);
 
   async function submit(e) {
@@ -51,9 +54,9 @@ export function CreateDeck() {
     setBusy(true);
     setError('');
     try {
-      await post('/deck/create', { name: key, data: toCsv(cards) });
+      await change(() => post('/deck/create', { name: key, data: toCsv(cards) }), ...CARDS);
       dirty.current = false;
-      location.href = '/library#decks';
+      navigate('/library#decks');
     } catch (e) { setError(e.message); setBusy(false); }
   }
   return <main id="ui-main" className="review practice">
@@ -103,7 +106,7 @@ function RenameDialog({ deck, onClose, onDone }) {
     if (!/[a-zA-Z0-9]/.test(key)) return setError('Use a name with letters or numbers.');
     if (key === deck) return onClose();
     setBusy(true);
-    try { await post('/deck/rename', { old_name: deck, new_name: key }); onDone(key); }
+    try { await change(() => post('/deck/rename', { old_name: deck, new_name: key }), ...CARDS); onDone(key); }
     catch (e) { setError(e.message); setBusy(false); }
   }
   return <Modal title="Rename deck" onClose={onClose} busy={busy}><form onSubmit={submit}>
@@ -118,7 +121,7 @@ function DeleteDialog({ deck, total, onClose }) {
   const [error, setError] = useState('');
   async function remove() {
     setBusy(true);
-    try { await post('/deck/delete', { name: deck }, 'DELETE'); location.replace('/library#decks'); }
+    try { await change(() => post('/deck/delete', { name: deck }, 'DELETE'), ...CARDS); navigate('/library#decks', { replace: true }); }
     catch (e) { setError(e.message); setBusy(false); }
   }
   return <Modal title={'Delete ' + deckTitle(deck) + '?'} onClose={onClose} busy={busy}>
@@ -130,7 +133,8 @@ function DeleteDialog({ deck, total, onClose }) {
 
 export function EditDeck({ deck: initial }) {
   const [deck, setDeck] = useState(initial);
-  const [cards, setCards] = useState(null);
+  const [cards, setCards] = useState(() => peek(deckLink('/cards', initial)) || null);
+  const touched = useRef(false);
   const [error, setError] = useState('');
   const [saveError, setSaveError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -140,32 +144,34 @@ export function EditDeck({ deck: initial }) {
   const [limit, setLimit] = useState(PAGE);
   const { speak, failed } = useSpeaker();
 
-  function load() {
-    setCards(null);
+  function load(quiet) {
+    if (!quiet) setCards(null);
     setError('');
     setSaveError('');
     setRemoved(null);
-    request(deckLink('/cards', deck)).then(result => {
-      if (!Array.isArray(result)) throw new Error('Unable to load this deck.');
-      setCards(result);
-    }).catch(e => setError(e.message));
+    // Once something was opened or changed, the list stays as it is. The server
+    // refuses to save over cards that this list does not show.
+    loadData(deckLink('/cards', deck), { force: true }).then(result => { if (!quiet || !touched.current) setCards(result); })
+      .catch(e => { if (!quiet || !touched.current) setError(e.message); });
   }
-  useEffect(() => { if (initial) load(); }, []);
+  useEffect(() => { if (initial) load(!!cards); }, []);
 
   // The list on screen only changes after the server has saved it.
   async function save(next, undo = null) {
     if (busy) return;
+    touched.current = true;
     setBusy(true);
     setSaveError('');
     try {
-      await post('/deck/update', { name: deck, content: toCsv(next), previous: toCsv(cards) });
+      await change(() => post('/deck/update', { name: deck, content: toCsv(next), previous: toCsv(cards) }), ...CARDS);
+      put(deckLink('/cards', deck), next);
       setCards(next);
       setOpen(null);
       setRemoved(undo);
     } catch (e) { setSaveError(e.message); }
     finally { setBusy(false); }
   }
-  function show(what) { setSaveError(''); setOpen(what); }
+  function show(what) { touched.current = true; setSaveError(''); setOpen(what); }
   function restore() {
     const next = [...cards];
     next.splice(removed.index, 0, removed.card);
@@ -181,10 +187,10 @@ export function EditDeck({ deck: initial }) {
   const found = (cards || []).map((card, index) => ({ card, index })).filter(({ card }) => (card.de + ' ' + card.en).toLowerCase().includes(text));
   return <main id="ui-main" className="review practice">
     <Header title={deckTitle(deck)}/>
-    {error ? <p role="alert">{error} <button className="secondary" onClick={load}>Reload</button></p> : !cards ? <p role="status">Loading your cards…</p> : <>
+    {error ? <p role="alert">{error} <button className="secondary" onClick={() => load()}>Reload</button></p> : !cards ? <p role="status">Loading your cards…</p> : <>
       <div className="practice-tools top"><button className="primary" onClick={() => show('add')}><Icon name="plus"/>Add card</button>
         <button className="secondary" onClick={() => show('paste')}><Icon name="paste"/>Paste a list</button></div>
-      {saveError && !open && <p className="error" role="alert">{saveError} <button className="secondary" onClick={load}>Reload deck</button></p>}
+      {saveError && !open && <p className="error" role="alert">{saveError} <button className="secondary" onClick={() => load()}>Reload deck</button></p>}
       {failed && <p role="alert">Audio unavailable. Try again.</p>}
       {cards.length > 8 && <label className="search"><Icon name="search"/><input type="search" aria-label="Find a card" placeholder="Find a card" value={query} onChange={e => { setQuery(e.target.value); setLimit(PAGE); }}/></label>}
       <p className="hint left">{text ? found.length + ' of ' + count(cards.length) : count(cards.length)}</p>

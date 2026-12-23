@@ -1,5 +1,6 @@
 import json
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime, timezone
 from io import BytesIO
@@ -109,7 +110,11 @@ def _parent(name: str, parents: dict, known: set[str]) -> str | None:
 def get_pdf_folders():
     if not r2_client or not R2_BUCKET_NAME:
         raise HTTPException(status_code=400, detail="Cloudflare R2 is not configured")
-    pdf_index = [d for d in _read(_pdf_index_key()) if isinstance(d, dict)]
+    # Three small files, read at the same time. The shared executor may be busy with audio.
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        pdf_files, index_names, parents = pool.map(lambda read: read(), (
+            lambda: _read(_pdf_index_key()), _folder_names, lambda: _read(_pdf_parents_key(), {})))
+    pdf_index = [d for d in pdf_files if isinstance(d, dict)]
     counts: dict[str, int] = {}
     folders_from_pdfs: set[str] = set()
     for d in pdf_index:
@@ -118,8 +123,6 @@ def get_pdf_folders():
             continue
         folders_from_pdfs.add(f)
         counts[f] = counts.get(f, 0) + 1
-    index_names = _folder_names()
-    parents = _read(_pdf_parents_key(), {})
     ordered: list[dict] = []
     seen: set[str] = set()
     for name in index_names:
